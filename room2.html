@@ -1,0 +1,1956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Ink Room — a tiny escape</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#111; --paper:#fff; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; color:var(--ink);
+    font-family:'Gaegu','Comic Sans MS','Chalkboard SE',cursive;
+    user-select:none; -webkit-user-select:none;
+    background:#fff radial-gradient(rgba(0,0,0,.13) 1px, transparent 1.4px) 0 0/24px 24px; }
+
+  /* ---------- 3D stage ---------- */
+  #stage { position:fixed; inset:0; display:grid; place-items:center; cursor:grab; touch-action:none; }
+  #stage.dragging { cursor:grabbing; }
+  #fit { width:1000px; height:820px; position:absolute; left:50%; top:50%; }
+  #view { position:absolute; inset:0; perspective:2600px; perspective-origin:50% 45%; }
+  #room { position:absolute; left:50%; top:50%; width:560px; height:560px; margin:-280px 0 0 -280px;
+    transform-style:preserve-3d; }
+  .plane { position:absolute; }
+
+  #floor { left:0; top:0; width:560px; height:560px; border:3px solid var(--ink);
+    background:#fff repeating-linear-gradient(90deg, transparent 0 69px, rgba(0,0,0,.2) 69px 70px); }
+
+  .wall { position:absolute; width:560px; height:300px; border:3px solid var(--ink); border-top:none; border-bottom:none;
+    background:
+      linear-gradient(#111,#111) 0 calc(100% - 22px)/100% 3px no-repeat,
+      linear-gradient(#111,#111) 0 calc(100% - 96px)/100% 2px no-repeat,
+      repeating-linear-gradient(90deg, transparent 0 39px, rgba(0,0,0,.16) 39px 40px) 0 100%/100% 96px no-repeat,
+      #fff; }
+  #wallR { left:0; top:-300px; transform-origin:50% 100%; transform:rotateX(-90deg); }
+  #wallL { border-right:none; left:0; top:260px; transform-origin:0 100%; transform:rotateZ(-90deg) rotateX(-90deg); }
+
+  .cap  { position:absolute; background:#fff; border:2.5px solid var(--ink); }
+  #capR { left:-12px; top:-12px; width:572px; height:12px; transform:translateZ(300px); }
+  #capL { border-top:none; left:-12px; top:0; width:12px; height:560px; transform:translateZ(300px); }
+  #endR { border-left:none; border-top:none; border-bottom:none; left:560px; top:-300px; width:12px; height:300px; transform-origin:0 100%; transform:rotateZ(-90deg) rotateX(-90deg); }
+  #endL { border-right:none; border-top:none; border-bottom:none; left:-12px; top:260px; width:12px; height:300px; transform-origin:50% 100%; transform:rotateX(-90deg); }
+
+  .slab { position:absolute; height:22px; border:3px solid var(--ink);
+    background:#fff radial-gradient(#111 1px, transparent 1.3px) 0 0/6px 6px; }
+  #slabF { border-top:none; left:-12px; top:560px; width:572px; transform-origin:50% 0; transform:rotateX(-90deg); }
+  #slabR { border-top:none; border-left:none; left:560px; top:560px; width:572px; transform-origin:0 0; transform:rotateZ(-90deg) rotateX(-90deg); }
+
+  /* wall-mounted hotspots (flat 2D drawings on 3D walls) */
+  .onwall { position:absolute; }
+  .hot { cursor:pointer; transition:transform .18s ease; }
+  .hot:hover { transform:translateY(-4px); }
+  .onwall svg, .sprite svg, .flat svg { display:block; overflow:visible; }
+
+  /* flat floor items */
+  .flat { position:absolute; }
+  #rug { left:170px; top:214px; width:240px; height:150px; transform:translateZ(1px); }
+
+  /* cube cabinet (real 3D box) */
+  .cube { position:absolute; left:70px; top:250px; width:90px; height:90px; transform-style:preserve-3d; }
+  .cube .f { position:absolute; background:#fff; border:3px solid var(--ink); }
+  .cube .top { left:0; top:0; width:90px; height:90px; transform:translateZ(60px); }
+  .cube .front { left:0; top:30px; width:90px; height:60px; transform-origin:50% 100%; transform:rotateX(-90deg); cursor:pointer; }
+  .cube .side { left:90px; top:30px; width:90px; height:60px; transform-origin:0 100%; transform:rotateZ(-90deg) rotateX(-90deg);
+    background:#fff repeating-linear-gradient(0deg, transparent 0 13px, rgba(0,0,0,.25) 13px 14px); }
+  .drawer { position:absolute; left:10px; right:10px; top:9px; bottom:16px; border:2.5px solid var(--ink); border-radius:3px; }
+  .drawer.open { background:#111; }
+  .drawer.open::after { background:#fff; }
+  #glow { transition:opacity .4s; }
+  #glow.off { opacity:0; pointer-events:none; }
+  .dials { display:flex; gap:16px; justify-content:center; margin:6px 0 4px; }
+  .dial { display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .dial button { width:92px; height:92px; border-radius:22px; border:3px solid var(--ink); background:#fff; cursor:pointer;
+    box-shadow:0 5px 0 var(--ink); display:grid; place-items:center; padding:0; }
+  .dial button:active { transform:translateY(5px); box-shadow:none; }
+  .dial small { font-size:18px; opacity:.6; }
+  .dials.bad { animation:shake .4s; }
+  .dials.good button { background:#111; }
+  .dials.good button svg g { stroke:#fff; }
+  .drawer::after { content:''; position:absolute; left:50%; top:50%; width:16px; height:5px; margin:-2.5px 0 0 -8px; background:var(--ink); border-radius:3px; }
+
+  /* ---------- levels ---------- */
+  body:not(.L1) .lv1, body:not(.L2) .lv2, body:not(.L3) .lv3 { display:none !important; }
+  .lvwrap { position:absolute; inset:0; }
+  body.L2 #floor { background:
+      repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 70px),
+      repeating-linear-gradient(90deg, rgba(0,0,0,.28) 0 1px, transparent 1px 70px),
+      repeating-conic-gradient(#fff 0 25%, #ececec 0 50%) 0 0/140px 140px; }
+  body.L3 #floor { background:
+      repeating-linear-gradient(90deg, transparent 0 34px, rgba(0,0,0,.28) 34px 35px), #fff; }
+  body.L3 .wall { background:
+      linear-gradient(#111,#111) 0 calc(100% - 22px)/100% 3px no-repeat,
+      repeating-linear-gradient(0deg, transparent 0 25px, rgba(0,0,0,.2) 25px 26px), #fff; }
+  .box3d { position:absolute; transform-style:preserve-3d; }
+  .bf { position:absolute; left:0; top:0; background:#fff; border:3px solid var(--ink); }
+  .bf svg { display:block; }
+  .btop.lid { transform-origin:50% 0; }
+  .btop.lid.anim { transition:transform .7s ease; }
+  .bf.binner { background:#fff; border:none; }
+  .box3d > .bfront { border-top:none; }
+  .box3d > .bside  { border-top:none; border-left:none; }
+  .box3d.notop > .bfront, .box3d.notop > .bside,
+  .box3d.isopen > .bfront, .box3d.isopen > .bside { border-top:3px solid var(--ink); }
+  .box3d > .bf.bwall { border:none; border-top:3px solid var(--ink); background:#fff; }
+  .box3d > .bf.bwall.back { border-left:3px solid var(--ink); }
+  .box3d > .bf.bdoor { border:3px solid var(--ink); }
+  .drawer3d.anim { transition:transform .6s ease; }
+  .bf.bdoor { transform-origin:0 100%; }
+  .bf.bdoor.anim { transition:transform .7s ease; }
+  .bfront { transform-origin:50% 100%; transform:rotateX(-90deg); }
+  .bside  { transform-origin:0 100%; transform:rotateZ(-90deg) rotateX(-90deg); }
+  .bf.legs { background:none; border:none; }
+  .box3d > .bf.nb { border-bottom:none; }
+  .box3d > .bf.darkbook { background:#111; }   /* edge already drawn by the surface it rests on */
+  .bf.wood { background:#fff repeating-linear-gradient(90deg, transparent 0 21px, rgba(0,0,0,.2) 21px 22px); }
+  .box3d[data-act] .bf { cursor:pointer; }
+  .kp-labels { display:flex; gap:12px; justify-content:center; margin-bottom:6px; }
+  .kp-labels span { width:58px; display:grid; place-items:center; }
+  [data-bar], [data-clock] { cursor:pointer; }
+  .xylo-dots { display:flex; gap:10px; justify-content:center; margin-top:8px; }
+  .xylo-dots i { width:16px; height:16px; border-radius:50%; border:3px solid var(--ink); }
+  .xylo-dots i.on { background:var(--ink); }
+  .xylo-dots.bad { animation:shake .4s; }
+  .clock-btns { display:grid; grid-template-columns:repeat(2, auto); gap:10px 18px; justify-content:center; margin-top:10px; }
+  .clock-btns div { display:flex; gap:8px; align-items:center; font-size:22px; font-weight:700; }
+  .clock-btns button { width:48px; height:48px; border-radius:50%; border:3px solid var(--ink); background:#fff;
+    font:700 26px 'Gaegu',cursive; color:var(--ink); box-shadow:0 4px 0 var(--ink); cursor:pointer; padding:0; }
+  .clock-btns button:active { transform:translateY(4px); box-shadow:none; }
+  body.L2 .wall { background:
+      linear-gradient(#111,#111) 0 calc(100% - 22px)/100% 3px no-repeat,
+      linear-gradient(#111,#111) 0 calc(100% - 96px)/100% 2px no-repeat,
+      repeating-linear-gradient(45deg, transparent 0 9px, rgba(0,0,0,.14) 9px 10px) 0 100%/100% 96px no-repeat,
+      repeating-linear-gradient(90deg, transparent 0 22px, rgba(0,0,0,.13) 22px 24px) 0 0/100% calc(100% - 96px) no-repeat,
+      #fff; }
+  #rug2 { left:180px; top:218px; width:320px; height:204px; transform:translateZ(1px); }
+  .desk { position:absolute; left:40px; top:330px; width:70px; height:150px; transform-style:preserve-3d; }
+  .desk .f { position:absolute; background:#fff; border:3px solid var(--ink); }
+  .desk .top { left:0; top:0; width:70px; height:150px; transform:translateZ(64px);
+    background:#fff repeating-linear-gradient(0deg, transparent 0 17px, rgba(0,0,0,.18) 17px 18px); }
+  .desk .end { left:0; top:86px; width:70px; height:64px; transform-origin:50% 100%; transform:rotateX(-90deg); }
+  .desk .long { left:70px; top:86px; width:150px; height:64px; transform-origin:0 100%; transform:rotateZ(-90deg) rotateX(-90deg); cursor:pointer; }
+  .desk .long .drawer { left:34px; right:34px; top:10px; bottom:20px; }
+  #dark { position:fixed; inset:0; background:#fff; mix-blend-mode:difference; pointer-events:none; z-index:4;
+    opacity:0; transition:opacity .5s; }
+  #dark.on { opacity:1; }
+  body.isdark #zLevel, body.isdark #tip { color:#fff; opacity:.9; }
+  body.isdark #tip svg g { stroke:#fff; }
+  .mark { transition:opacity .5s; pointer-events:none; }
+  .mark.off { opacity:0; }
+  .kp-grid.letters { grid-template-columns:repeat(4,64px); }
+  .kp-grid.letters button { height:56px; font-size:26px; }
+  #intro { background:rgba(255,255,255,.9); }
+  .home-card { max-width:680px; padding:34px 40px 26px; }
+  .home-card h1 { font-size:62px; }
+  .home-card .sub { font-size:26px; margin:6px 0 0; }
+  .home-card .small { font-size:20px; opacity:.6; margin:14px 0 0; }
+  .levels { display:flex; gap:18px; justify-content:center; margin:22px 0 6px; flex-wrap:wrap; }
+  .lvl { width:172px; padding:16px 10px 14px; border:3px solid var(--ink); border-radius:24px; background:#fff; color:var(--ink);
+    font-family:inherit; cursor:pointer; box-shadow:0 6px 0 var(--ink); display:flex; flex-direction:column; align-items:center; gap:4px;
+    transition:transform .15s; }
+  .lvl:hover { transform:translateY(-4px); }
+  .lvl:active { transform:translateY(5px); box-shadow:none; }
+  .lvl b { font-size:32px; letter-spacing:2px; line-height:1; }
+  .lvl .dots { display:flex; gap:6px; margin-top:4px; }
+  .lvl .dots i { width:13px; height:13px; border-radius:50%; border:2.5px solid var(--ink); }
+  .lvl .dots i.on { background:var(--ink); }
+  .lvl-art { height:104px; display:grid; place-items:center; }
+  .btn.ghost { background:#fff; color:var(--ink); box-shadow:0 5px 0 var(--ink); }
+  .win-btns { display:flex; gap:14px; justify-content:center; flex-wrap:wrap; }
+  #roomLabel { font-size:20px; opacity:.55; margin-left:4px; letter-spacing:1px; }
+
+  /* billboard sprites: 2D cut-outs that always face the camera */
+  .sprite { position:absolute; left:0; top:0; transform-origin:50% 100%; pointer-events:none; display:flex; align-items:flex-end; justify-content:center; }
+  .sprite .art { position:relative; pointer-events:auto; cursor:pointer; transition:transform .18s ease; transform-origin:50% 100%; }
+  .sprite .art:hover { transform:translateY(-5px); }
+  .sprite.walk { transition:left 1.3s ease-in-out, top 1.3s ease-in-out; }
+  .sprite.walk .art { animation:waddle .26s ease-in-out infinite alternate; }
+  .sprite.pop .art { animation:popin .45s cubic-bezier(.3,1.6,.5,1); }
+  .shadow { position:absolute; border-radius:50%; transform:translateZ(1.5px); pointer-events:none;
+    background:radial-gradient(#111 1px, transparent 1.35px) 0 0/5px 5px; opacity:.55; }
+  .hidden { display:none !important; }
+
+  .bubble { position:absolute; left:6px; top:-40px; width:60px; height:46px; background:#fff;
+    border:3px solid var(--ink); border-radius:50%; display:grid; place-items:center;
+    font-weight:700; font-size:20px; line-height:1; animation:bob 2.2s ease-in-out infinite; pointer-events:none; }
+  .bubble::after { content:''; position:absolute; bottom:-8px; left:30px; width:13px; height:13px; background:#fff;
+    border-right:3px solid var(--ink); border-bottom:3px solid var(--ink); transform:rotate(45deg); }
+  .bubble span { position:relative; z-index:1; }
+
+  .spark { animation:blink 1.1s ease-in-out infinite; }
+
+  @keyframes bob { 50% { translate:0 -5px; } }
+  @keyframes blink { 50% { opacity:.1; } }
+  @keyframes waddle { from { transform:rotate(-4deg) translateY(0); } to { transform:rotate(4deg) translateY(-6px); } }
+  @keyframes popin { 0% { transform:scale(.2); } 100% { transform:scale(1); } }
+  @keyframes pop { from { transform:scale(.92); opacity:0; } to { transform:scale(1); opacity:1; } }
+  @keyframes shake { 20%,60% { transform:translateX(-10px); } 40%,80% { transform:translateX(10px); } }
+
+  /* ---------- HUD ---------- */
+  .pill { background:#fff; border:3px solid var(--ink); border-radius:999px; box-shadow:0 4px 0 var(--ink); }
+  #timer { position:fixed; top:18px; left:18px; padding:4px 18px 4px 10px; display:flex; align-items:center; gap:8px;
+    font-size:28px; font-weight:700; z-index:5; }
+  #btns { position:fixed; top:18px; right:18px; display:flex; gap:12px; z-index:5; }
+  .round { width:54px; height:54px; border-radius:50%; border:3px solid var(--ink); background:#fff;
+    font:700 30px 'Gaegu',cursive; color:var(--ink); display:grid; place-items:center; cursor:pointer;
+    box-shadow:0 4px 0 var(--ink); padding:0; }
+  .round:active { transform:translateY(4px); box-shadow:none; }
+  #bag { position:fixed; bottom:18px; right:18px; display:flex; align-items:center; gap:10px;
+    padding:9px 14px 9px 22px; z-index:5; }
+  #bag b { font-size:22px; letter-spacing:2px; margin-right:6px; }
+  .slot { width:62px; height:62px; border:3px solid var(--ink); border-radius:18px; display:grid; place-items:center;
+    background:#fff; cursor:pointer; transition:transform .15s; }
+  .slot:hover { transform:translateY(-3px); }
+  .slot.empty { border:2.5px dashed #aaa; cursor:default; }
+  .slot.empty:hover { transform:none; }
+  .fly { position:fixed; z-index:30; width:50px; height:50px; display:grid; place-items:center; pointer-events:none;
+    background:#fff; border:3px solid #111; border-radius:14px; transform:scale(1.5);
+    transition:left .6s cubic-bezier(.5,-0.3,.6,1), top .6s cubic-bezier(.5,-0.3,.6,1), transform .6s; }
+  .slot.new { animation:popin .4s cubic-bezier(.3,1.6,.5,1); }
+  #zoom { position:fixed; left:18px; bottom:58px; display:flex; flex-direction:column; gap:10px; z-index:5; }
+  #zoom .round { width:48px; height:48px; font-size:30px; }
+  #zoom #zReset { font-size:16px; letter-spacing:.5px; }
+  #zLevel { text-align:center; font-size:18px; font-weight:700; }
+  #tip { position:fixed; left:20px; bottom:20px; font-size:20px; opacity:.6; z-index:5; display:flex; align-items:center; gap:6px; }
+  #toast { position:fixed; top:90px; left:50%; transform:translate(-50%,-10px); opacity:0; transition:.25s;
+    padding:10px 26px; font-size:25px; max-width:min(92vw,640px); text-align:center; pointer-events:none; z-index:6; }
+  #toast.show { opacity:1; transform:translate(-50%,0); }
+
+  /* ---------- overlays ---------- */
+  .overlay { position:fixed; inset:0; z-index:20; display:grid; place-items:center;
+    background:rgba(255,255,255,.78); backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px); }
+  .card { position:relative; background:#fff; border:3px solid var(--ink); border-radius:30px;
+    box-shadow:9px 9px 0 var(--ink); padding:30px 38px 26px; text-align:center; max-width:92vw; animation:pop .25s ease; }
+  .card h1 { margin:6px 0 4px; font-size:50px; white-space:nowrap; letter-spacing:3px; line-height:1; }
+  .card p { font-size:24px; margin:10px 0; line-height:1.15; }
+  .card .cap { position:static; border:none; background:none; font-size:24px; margin-top:12px; }
+  .x { position:absolute; top:-20px; right:-20px; width:46px; height:46px; font-size:28px; }
+  .btn { font:700 28px 'Gaegu',cursive; padding:8px 34px; border:3px solid var(--ink); border-radius:999px;
+    background:#111; color:#fff; cursor:pointer; box-shadow:0 5px 0 #555; margin-top:10px; }
+  .btn:active { transform:translateY(4px); box-shadow:none; }
+  #mArt { display:grid; place-items:center; }
+
+  .kp-screen { display:flex; gap:12px; justify-content:center; margin:6px 0 18px; }
+  .kp-screen span { width:58px; height:68px; border:3px solid var(--ink); border-radius:14px; font-size:44px; font-weight:700;
+    display:grid; place-items:center; }
+  .kp-screen.bad { animation:shake .4s; }
+  .kp-screen.good span { background:#111; color:#fff; }
+  .kp-grid { display:grid; grid-template-columns:repeat(3,70px); gap:12px; justify-content:center; }
+  .kp-grid button { height:62px; border-radius:50%; border:3px solid var(--ink); background:#fff;
+    font:700 30px 'Gaegu',cursive; color:var(--ink); cursor:pointer; box-shadow:0 4px 0 var(--ink); }
+  .kp-grid button:active { transform:translateY(4px); box-shadow:none; }
+  .kp-grid button.dark { background:#111; color:#fff; }
+</style>
+</head>
+<body class="L1">
+
+<div id="stage">
+  <div id="fit">
+    <div id="view">
+      <div id="room">
+        <div id="floor" class="plane"></div>
+        <div class="slab" id="slabF"></div>
+        <div class="slab" id="slabR"></div>
+
+        <div class="wall" id="wallR">
+         <div class="lvwrap lv1">
+          <div class="onwall off" id="glow" style="left:134px;top:174px"></div>
+          <div class="onwall hot" data-act="clock"  style="left:268px;top:44px" id="clock"></div>
+          <div class="onwall"                       style="left:415px;top:24px" id="exitsign"></div>
+          <div class="onwall hot" data-act="door"   style="left:390px;top:68px" id="door"></div>
+          <div class="onwall hot" data-act="keypad" style="left:512px;top:148px" id="keypad"></div>
+         </div>
+         <div class="lvwrap lv2">
+          <div class="onwall mark off" style="left:40px;top:110px" id="m-tri"></div>
+          <div class="onwall mark off" style="left:316px;top:56px" id="m-dia"></div>
+          <div class="onwall hot" data-act="vent"     style="left:40px;top:214px"  id="vent"></div>
+          <div class="onwall hot" data-act="painting" style="left:150px;top:44px"  id="painting"></div>
+          <div class="onwall hot" data-act="switch"   style="left:350px;top:148px" id="switch"></div>
+          <div class="onwall"                         style="left:415px;top:24px"  id="exitsign2"></div>
+          <div class="onwall hot" data-act="door2"    style="left:390px;top:68px"  id="door2"></div>
+          <div class="onwall hot" data-act="lock2"    style="left:512px;top:148px" id="lock2"></div>
+         </div>
+         <div class="lvwrap lv3">
+          <div class="onwall hot" data-act="board"   style="left:28px;top:40px"   id="board"></div>
+          <div class="onwall hot" data-act="cuckoo"  style="left:245px;top:22px"  id="cuckoo"></div>
+          <div class="onwall hot" data-act="fusebox" style="left:345px;top:140px" id="fusebox"></div>
+          <div class="onwall"                        style="left:415px;top:24px"  id="exitsign3"></div>
+          <div class="onwall hot" data-act="door3"   style="left:390px;top:68px"  id="door3"></div>
+         </div>
+        </div>
+        <div class="wall" id="wallL">
+         <div class="lvwrap lv1">
+          <div class="onwall hot" data-act="window" style="left:70px;top:48px"  id="window"></div>
+          <div class="onwall hot" data-act="poster" style="left:330px;top:42px" id="poster"></div>
+         </div>
+         <div class="lvwrap lv2">
+          <div class="onwall hot" data-act="window2" style="left:60px;top:48px"  id="window2"></div>
+          <div class="onwall mark off" style="left:472px;top:128px" id="m-sq"></div>
+          <div class="onwall mark off" style="left:476px;top:206px" id="m-circ"></div>
+         </div>
+         <div class="lvwrap lv3">
+          <div class="onwall hot" data-act="screen"  style="left:60px;top:34px"  id="screen"></div>
+          <div class="onwall hot" data-act="roundwin" style="left:330px;top:44px" id="roundwin"></div>
+         </div>
+        </div>
+        <div class="cap" id="capR"></div><div class="cap" id="capL"></div>
+        <div class="cap" id="endR"></div><div class="cap" id="endL"></div>
+
+        <div class="flat lv1" id="rug" data-act="rug"></div>
+        <div class="flat lv2" id="rug2" data-act="rug2"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="timer" class="pill">
+  <svg width="30" height="30" viewBox="0 0 30 30"><g fill="#fff" stroke="#111" stroke-width="2.6" stroke-linecap="round"><circle cx="15" cy="17" r="10"/><path d="M15 17 L15 11 M15 17 L19 19 M12 4 L18 4 M15 4 L15 7"/></g></svg>
+  <span id="time">00:00</span><span id="roomLabel">EASY</span>
+</div>
+<div id="btns">
+  <button class="round" id="homeBtn" title="Home"><svg width="28" height="28" viewBox="0 0 28 28"><g fill="#fff" stroke="#111" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13 L14 4 L24 13"/><path d="M7 11 V24 H21 V11"/><rect x="11.5" y="16" width="5" height="8"/></g></svg></button>
+  <button class="round" id="hintBtn" title="Hint">?</button>
+  <button class="round" id="resetBtn" title="Restart">↻</button>
+</div>
+<div id="bag" class="pill"><b>BAG</b><div class="slot empty"></div><div class="slot empty"></div></div>
+<div id="tip">
+  <svg width="26" height="20" viewBox="0 0 26 20"><g fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 H23 M7 6 L3 10 L7 14 M19 6 L23 10 L19 14"/></g></svg>
+  drag to turn · scroll or pinch to zoom · shift-drag to pan
+</div>
+<div id="zoom">
+  <button class="round" id="zIn" title="Zoom in">+</button>
+  <div id="zLevel">100%</div>
+  <button class="round" id="zOut" title="Zoom out">−</button>
+  <button class="round" id="zReset" title="Reset view">FIT</button>
+</div>
+<div id="dark"></div>
+<div id="toast" class="pill"></div>
+
+<div id="modal" class="overlay hidden">
+  <div class="card">
+    <button class="round x" id="closeModal">×</button>
+    <div id="mArt"></div>
+    <p class="cap" id="mCap"></p>
+  </div>
+</div>
+
+<div id="intro" class="overlay">
+  <div class="card home-card">
+    <h1>THE INK ROOM</h1>
+    <p class="sub">Pick a room to escape.</p>
+    <div class="levels">
+      <button class="lvl" id="lvEasy"><div class="lvl-art" id="artEasy"></div><b>EASY</b><span class="dots"><i class="on"></i><i></i><i></i></span></button>
+      <button class="lvl" id="lvMed"><div class="lvl-art" id="artMed"></div><b>MEDIUM</b><span class="dots"><i class="on"></i><i class="on"></i><i></i></span></button>
+      <button class="lvl" id="lvHard"><div class="lvl-art" id="artHard"></div><b>HARD</b><span class="dots"><i class="on"></i><i class="on"></i><i class="on"></i></span></button>
+    </div>
+    <p class="small">Click things to look and use them · drag to turn · scroll to zoom</p>
+  </div>
+</div>
+
+<div id="win" class="overlay hidden">
+  <div class="card" style="max-width:520px">
+    <div id="winArt"></div>
+    <h1 id="winTitle">YOU ESCAPED!</h1>
+    <p id="winStats"></p>
+    <div class="win-btns"><button class="btn" id="againBtn">Play again</button><button class="btn ghost" id="winHome">Home</button></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   Line-art drawings (all SVG, black ink on white paper)
+   ============================================================ */
+const G = (inner, vb, w, h) =>
+  `<svg viewBox="${vb}" width="${w}" height="${h}"><g fill="#fff" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
+const T = (x, y, s, txt, size = 14, w = 700) =>
+  `<text x="${x}" y="${y}" font-family="Gaegu, 'Comic Sans MS', cursive" font-size="${size}" font-weight="${w}" text-anchor="middle" fill="#111" stroke="none">${txt}</text>`;
+
+function starPath(cx, cy, r) {
+  let d = '';
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
+    d += (i ? 'L' : 'M') + (cx + Math.cos(a) * rr).toFixed(1) + ' ' + (cy + Math.sin(a) * rr).toFixed(1);
+  }
+  return `<path d="${d}Z"/>`;
+}
+const keyShape = (x, y, r = 0, s = 1) =>
+  `<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><rect x="14" y="2" width="4" height="8"/><rect x="7" y="2" width="4" height="6"/><rect x="-6" y="-3" width="28" height="6" rx="2"/><circle cx="-12" cy="0" r="9"/><circle cx="-12" cy="0" r="3.2"/></g>`;
+const heart = (x, y, s = 1) =>
+  `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 6 C-12 -2 -8 -12 0 -6 C8 -12 12 -2 0 6 Z"/></g>`;
+
+function clockArt(size = 92) {
+  let t = '';
+  for (let i = 0; i < 12; i++) {
+    if (i % 3 === 0) continue;
+    const a = i * Math.PI / 6;
+    t += `<line x1="${50 + Math.sin(a) * 34}" y1="${50 - Math.cos(a) * 34}" x2="${50 + Math.sin(a) * 39}" y2="${50 - Math.cos(a) * 39}" stroke-width="2"/>`;
+  }
+  return G(`<circle cx="50" cy="50" r="46" stroke-width="4"/><circle cx="50" cy="50" r="41" stroke-width="1.5"/>${t}
+    ${T(50, 26, 0, '12', 14)}${T(77, 55, 0, '3', 15)}${T(50, 85, 0, '6', 15)}${T(23, 55, 0, '9', 15)}
+    <line x1="50" y1="50" x2="68" y2="50" stroke-width="5"/>
+    <line x1="50" y1="50" x2="50" y2="29" stroke-width="3"/>
+    <circle cx="50" cy="50" r="3.5" fill="#111" stroke="none"/>`, '0 0 100 100', size, size);
+}
+
+function shelfArt(w = 180, out = false) {
+  const HB = [[40, 0], [34, 0], [46, 1], [37, 0], [42, 0]];
+  const books = HB.map(([h, dark], i) => {
+    const x = 34 + i * 23, t = 66 - h + (out ? 4 : 0), ln = dark ? '#fff' : '#111';
+    return `<rect x="${x}" y="${t}" width="19" height="${h}" rx="1.5" fill="${dark ? '#111' : '#fff'}"/>
+`;
+  }).join('');
+  return G(`
+    <path d="M44 72 L44 90 L58 72 Z M136 72 L136 90 L122 72 Z" stroke-width="2.6"/>
+    ${books}
+    <rect x="22" y="66" width="136" height="7" rx="2"/>
+  `, '0 0 180 96', w, w * 96 / 180);
+}
+
+function posterArt(w = 120) {
+  return G(`
+    <rect x="4" y="8" width="112" height="138" rx="3"/>
+    <rect x="12" y="16" width="96" height="122" stroke-width="1.5"/>
+    <circle cx="34" cy="40" r="12" fill="#111" stroke="none"/><circle cx="40" cy="35" r="11" fill="#fff" stroke="none"/>
+    ${starPath(80, 36, 10)}${starPath(58, 66, 9)}${starPath(90, 84, 10)}${starPath(34, 92, 9)}
+    <path d="M12 128 Q40 106 66 122 Q88 110 108 120 L108 138 L12 138 Z" stroke-width="2"/>
+    <circle cx="60" cy="8" r="4" fill="#111" stroke="none"/>
+  `, '0 0 120 150', w, w * 150 / 120);
+}
+
+function windowArt(w = 160) {
+  const cloud = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 14 H34 A7 7 0 0 0 28 2 A9 9 0 0 0 12 0 A7 7 0 0 0 0 14 Z" stroke-width="2"/>`;
+  return G(`
+    <rect x="6" y="8" width="148" height="104"/>
+    <rect x="14" y="16" width="132" height="88" stroke-width="2"/>
+    <line x1="80" y1="16" x2="80" y2="104" stroke-width="2.5"/><line x1="14" y1="60" x2="146" y2="60" stroke-width="2.5"/>
+    ${cloud(46, 30, 1)}${cloud(88, 76, .85)}
+    <path d="M8 6 Q30 6 36 6 Q26 40 36 72 Q30 96 42 118 L8 118 Z"/>
+    <path d="M18 14 Q16 60 22 112 M27 14 Q25 60 32 112" fill="none" stroke-width="1.6"/>
+    <path d="M152 6 Q130 6 124 6 Q134 40 124 72 Q130 96 118 118 L152 118 Z"/>
+    <path d="M142 14 Q144 60 138 112 M133 14 Q135 60 128 112" fill="none" stroke-width="1.6"/>
+    <rect x="0" y="112" width="160" height="10" rx="3"/>
+    <line x1="0" y1="5" x2="160" y2="5" stroke-width="3"/><circle cx="2" cy="5" r="3.5"/><circle cx="158" cy="5" r="3.5"/>
+  `, '0 0 160 125', w, w * 125 / 160);
+}
+
+function doorArt(open) {
+  const frame = `<path d="M2 232 L2 2 L108 2 L108 232" stroke-width="4"/>`;
+  if (!open) return G(`${frame}
+    <rect x="12" y="12" width="86" height="220"/>
+    <rect x="24" y="26" width="62" height="70" rx="2" stroke-width="2"/>
+    <rect x="24" y="110" width="62" height="100" rx="2" stroke-width="2"/>
+    <rect x="80" y="120" width="10" height="22" rx="3" stroke-width="2"/><circle cx="85" cy="128" r="4"/>
+  `, '0 0 110 232', 110, 232);
+  let rays = '';
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    rays += `<line x1="${62 + Math.cos(a) * 20}" y1="${70 + Math.sin(a) * 20}" x2="${62 + Math.cos(a) * 28}" y2="${70 + Math.sin(a) * 28}" stroke="#fff" stroke-width="2.5"/>`;
+  }
+  return G(`${frame}
+    <rect x="12" y="12" width="86" height="220" fill="#111"/>
+    <circle cx="62" cy="70" r="13" fill="none" stroke="#fff" stroke-width="2.5"/>${rays}
+    <path d="M40 232 L50 150 L90 150 L98 232" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="5 6"/>
+    <path d="M12 12 L36 26 L36 222 L12 232 Z"/><circle cx="30" cy="128" r="3.5"/>
+  `, '0 0 110 232', 110, 232);
+}
+
+function sym(name, size = 40, dark = false) {
+  const c = dark ? '#111' : '#fff';
+  const art = {
+    star:  starPath(20, 21, 15),
+    moon:  `<circle cx="18" cy="21" r="14" fill="#111" stroke="none"/><circle cx="25" cy="15" r="12.5" fill="${c}" stroke="none"/>`,
+    cloud: `<path d="M5 28 H33 A7 7 0 0 0 28 15 A9 9 0 0 0 12 12 A8 8 0 0 0 5 28 Z"/>`,
+    sun:   `<circle cx="20" cy="20" r="7.5"/><path d="M20 4 V8 M20 32 V36 M4 20 H8 M32 20 H36 M8.7 8.7 L11.5 11.5 M28.5 28.5 L31.3 31.3 M8.7 31.3 L11.5 28.5 M28.5 11.5 L31.3 8.7" stroke-width="2.6"/>`,
+  }[name];
+  return G(art, '0 0 40 40', size, size);
+}
+const SYMS = ['star', 'moon', 'cloud', 'sun'];
+const DRAWER_CODE = ['cloud', 'moon', 'star'];
+
+const glowArt = () => `<svg viewBox="0 0 112 66" width="124" height="73" style="display:block;overflow:visible">
+  <g fill="#fff" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="56" cy="33" rx="68" ry="40" stroke-dasharray="3 6"/>
+    <g transform="translate(6 15) scale(.8)" stroke-width="3">${sym('cloud').replace(/^<svg[^>]*><g[^>]*>|<\/g><\/svg>$/g, '')}</g>
+    <g transform="translate(40 15) scale(.8)" stroke-width="3">${sym('moon').replace(/^<svg[^>]*><g[^>]*>|<\/g><\/svg>$/g, '')}</g>
+    <g transform="translate(74 15) scale(.8)" stroke-width="3">${sym('star').replace(/^<svg[^>]*><g[^>]*>|<\/g><\/svg>$/g, '')}</g>
+  </g></svg>`;
+
+const batteryArt = () => G(`
+  <rect x="21" y="6" width="12" height="7" rx="2"/>
+  <rect x="13" y="12" width="28" height="42" rx="5"/>
+  <rect x="13" y="38" width="28" height="16" rx="0" fill="#111" stroke="#111"/>
+  <rect x="13" y="12" width="28" height="42" rx="5" fill="none"/>
+  <path d="M27 20 V30 M22 25 H32" stroke-width="2.6"/>
+  <path class="spark" d="M50 6 V14 M46 10 H54 M5 20 V26 M2 23 H8" stroke-width="2"/>
+`, '0 0 56 58', 56, 58);
+
+function keypadArt(open, w = 34, powered = false) {
+  let b = '';
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++)
+    b += `<circle cx="${10 + c * 7}" cy="${24 + r * 8}" r="2.3" stroke-width="1.5"/>`;
+  return G(`<rect x="2" y="2" width="30" height="48" rx="5"/>
+    <rect x="7" y="7" width="20" height="9" rx="1.5" fill="${powered ? '#fff' : '#111'}" stroke="#111" stroke-width="${powered ? 1.6 : 0}"/>
+    ${powered ? '<path d="M10 11.5 H13 M15.5 11.5 H18.5 M21 11.5 H24" stroke-width="1.6"/>' : ''}${b}
+    <circle cx="27" cy="45" r="2" fill="${open ? '#111' : '#fff'}" stroke-width="1.4"/>`, '0 0 34 52', w, w * 52 / 34);
+}
+
+const exitArt = () => G(`<rect x="2" y="2" width="56" height="22" rx="4"/>${T(25, 18, 0, 'EXIT', 15)}
+  <path d="M44 13 L52 13 M48 9 L52 13 L48 17" fill="none" stroke-width="2"/>`, '0 0 60 26', 60, 26);
+
+function rugArt(lifted) {
+  let fr = '';
+  for (let y = 18; y <= 132; y += 8) fr += `M14 ${y} L4 ${y} M226 ${y} L236 ${y} `;
+  return G(`
+    <path d="${fr}" stroke-width="2"/>
+    <rect x="14" y="8" width="212" height="134" rx="10"/>
+    <rect x="26" y="20" width="188" height="110" rx="6" stroke-width="2"/>
+    <path d="M40 75 L60 50 L80 75 L100 50 L120 75 L140 50 L160 75 L180 50 L200 75" fill="none" stroke-width="2"/>
+    <path d="M40 75 L60 100 L80 75 L100 100 L120 75 L140 100 L160 75 L180 100 L200 75" fill="none" stroke-width="2"/>
+    <circle cx="120" cy="75" r="5" fill="#111" stroke="none"/>
+    ${lifted ? `<path d="M166 148 L242 148 L242 86 Z" fill="#fff" stroke="none"/>
+      <path d="M170 142 L226 90 L174 86 Z"/><path d="M180 120 L206 96 M178 106 L196 90" stroke-width="1.5"/>` : ''}
+  `, '0 0 240 150', 240, 150);
+}
+
+const lampArt = on => G(`
+  ${on ? `<path d="M16 66 L4 100 M35 66 L35 104 M54 66 L66 100" stroke-width="2" stroke-dasharray="4 6" fill="none"/>` : ''}
+  <ellipse cx="35" cy="172" rx="20" ry="6"/>
+  <line x1="35" y1="170" x2="35" y2="60" stroke-width="4"/>
+  <path d="M14 60 L56 60 L48 20 L22 20 Z" fill="${on ? '#fff' : '#fff'}"/>
+  <path d="M18 50 L52 50" stroke-width="1.5"/>
+  <line x1="46" y1="60" x2="46" y2="78" stroke-width="1.6"/><circle cx="46" cy="81" r="2.6"/>
+`, '0 0 70 180', 70, 180);
+
+function plantArt() {
+  const leaf = (a, L) => `<g transform="translate(40 66) rotate(${a})"><path d="M0 0 Q-11 ${-L / 2} 0 ${-L} Q11 ${-L / 2} 0 0 Z"/><path d="M0 -4 L0 ${-L + 7}" stroke-width="1.5"/></g>`;
+  return G(`${leaf(-55, 32)}${leaf(55, 32)}${leaf(-26, 46)}${leaf(26, 46)}${leaf(0, 56)}
+    <path d="M20 72 L60 72 L55 106 L25 106 Z"/><rect x="16" y="64" width="48" height="10" rx="3"/>`, '0 0 80 110', 80, 110);
+}
+
+function chestArt(open) {
+  if (!open) return G(`
+    <rect x="10" y="44" width="100" height="50" rx="4"/>
+    <path d="M10 46 L10 34 Q10 14 60 14 Q110 14 110 34 L110 46 Z"/>
+    <line x1="10" y1="70" x2="110" y2="70" stroke-width="1.5"/>
+    <path d="M28 21 L28 94 M92 21 L92 94" stroke-width="2.6"/>
+    <rect x="50" y="38" width="20" height="22" rx="3"/>
+    <circle cx="60" cy="46" r="2.8" fill="#111" stroke="none"/><line x1="60" y1="48" x2="60" y2="54" stroke-width="2.5"/>
+  `, '0 0 120 100', 120, 100);
+  return G(`
+    <path d="M12 46 L18 8 Q60 0 102 8 L108 46 Z"/><path d="M22 40 L26 14 Q60 8 94 14 L98 40" fill="none" stroke-width="1.5"/>
+    <path d="M12 46 L108 46 L100 37 L20 37 Z" fill="#111"/>
+    <rect x="10" y="46" width="100" height="48" rx="4"/>
+    <line x1="10" y1="70" x2="110" y2="70" stroke-width="1.5"/>
+    <path d="M28 46 L28 94 M92 46 L92 94" stroke-width="2.6"/>
+    <rect x="50" y="48" width="20" height="16" rx="3"/>
+  `, '0 0 120 100', 120, 100);
+}
+
+const keySpriteArt = () => G(`
+  ${keyShape(30, 20, -8, 1)}
+  <path class="spark" d="M50 2 L50 10 M46 6 L54 6 M8 4 L8 10 M5 7 L11 7" stroke-width="2"/>
+`, '0 0 60 34', 60, 34);
+
+const noteSpriteArt = () => G(`
+  <path d="M8 38 L12 14 L46 11 L44 38 Z"/>
+  <path d="M16 22 L38 20 M16 28 L34 27" stroke-width="1.8"/>
+  <path class="spark" d="M4 4 L4 11 M0.5 7.5 L7.5 7.5 M52 6 L52 12 M49 9 L55 9" stroke-width="2"/>
+`, '0 0 56 46', 56, 46);
+
+function noteBigArt() {
+  const box = x => `<rect x="${x - 26}" y="150" width="52" height="44" rx="9" stroke-width="2.5" stroke-dasharray="6 6"/>${T(x, 182, 0, '?', 30)}`;
+  return G(`
+    <path d="M14 18 L326 8 L330 236 L10 242 Z"/>
+    <rect x="148" y="0" width="46" height="18" transform="rotate(-4 170 9)" stroke-width="2"/>
+    ${T(170, 58, 0, 'psst… the way out is', 28)}
+    <circle cx="80" cy="112" r="24"/><line x1="80" y1="84" x2="80" y2="88" stroke-width="4"/>${T(80, 122, 0, '?', 28)}
+    <rect x="152" y="88" width="36" height="46" rx="3"/><line x1="159" y1="88" x2="159" y2="134" stroke-width="2"/>
+    <path d="M165 102 L182 102 M165 110 L178 110" stroke-width="2"/>
+    ${starPath(260, 112, 26)}
+    ${box(80)}${box(170)}${box(260)}
+    ${T(80, 224, 0, 'hour', 24)}${T(170, 224, 0, 'books', 24)}${T(260, 224, 0, 'stars', 24)}
+    
+  `, '0 0 340 250', 340, 250);
+}
+
+/* ---------- Room 2 art ---------- */
+function shp(n, cx, cy, r) {
+  if (n === 'tri')  return `<path d="M${cx - r} ${cy + r * .9} L${cx} ${cy - r} L${cx + r} ${cy + r * .9} Z"/>`;
+  if (n === 'circ') return `<circle cx="${cx}" cy="${cy}" r="${r}"/>`;
+  if (n === 'sq')   return `<rect x="${cx - r * .9}" y="${cy - r * .9}" width="${r * 1.8}" height="${r * 1.8}"/>`;
+  return `<path d="M${cx} ${cy - r * 1.15} L${cx + r} ${cy} L${cx} ${cy + r * 1.15} L${cx - r} ${cy} Z"/>`;
+}
+const SHAPE_ORDER = ['tri', 'circ', 'sq', 'dia'];          // painting order
+const SHAPE_NUM = { tri:'7', circ:'2', sq:'9', dia:'4' };  // glowing marks
+const SAFE_CODE = SHAPE_ORDER.map(k => SHAPE_NUM[k]).join(''); // 7294
+const DOOR_WORD = 'STAR';
+
+const paintingArt = (w = 150) => G(`
+  <rect x="3" y="3" width="144" height="104" rx="2" stroke-width="4"/>
+  <rect x="12" y="12" width="126" height="86" stroke-width="1.5"/>
+  ${SHAPE_ORDER.map((n, i) => shp(n, 33 + i * 28, 52, 11)).join('')}
+  <path d="M24 80 H124 M118 75 L124 80 L118 85" fill="none" stroke-width="2"/>
+`, '0 0 150 110', w, w * 110 / 150);
+
+const markArt = n => G(`${shp(n, 18, 20, 12)}${T(48, 32, 0, SHAPE_NUM[n], 32)}`, '0 0 66 40', 66, 40);
+
+const switchArt = on => G(`<rect x="2" y="2" width="24" height="38" rx="4"/>
+  <rect x="9" y="${on ? 8 : 21}" width="10" height="13" rx="2" fill="#111"/>
+  <path d="M10 ${on ? 30 : 12} H18" stroke-width="1.5"/>`, '0 0 28 42', 28, 42);
+
+function ventArt(open) {
+  const screws = [[8, 8], [76, 8], [8, 44], [76, 44]].map(([x, y]) =>
+    `<circle cx="${x}" cy="${y}" r="3.2" stroke-width="1.8"/><line x1="${x - 2}" y1="${y + 2}" x2="${x + 2}" y2="${y - 2}" stroke-width="1.4"/>`).join('');
+  if (open) return G(`<rect x="2" y="2" width="80" height="48" rx="4"/><rect x="9" y="8" width="66" height="36" rx="2" fill="#111"/>`, '0 0 84 52', 84, 52);
+  let slats = '';
+  for (let y = 15; y <= 38; y += 6) slats += `M15 ${y} H69 `;
+  return G(`<rect x="2" y="2" width="80" height="48" rx="4"/><path d="${slats}" stroke-width="2.4"/>${screws}`, '0 0 84 52', 84, 52);
+}
+
+const letterLockArt = (open) => G(`<rect x="2" y="2" width="30" height="48" rx="5"/>
+  <rect x="7" y="8" width="9" height="11" rx="1.5" stroke-width="1.6"/><rect x="18" y="8" width="9" height="11" rx="1.5" stroke-width="1.6"/>
+  <rect x="7" y="22" width="9" height="11" rx="1.5" stroke-width="1.6"/><rect x="18" y="22" width="9" height="11" rx="1.5" stroke-width="1.6"/>
+  ${T(11.5, 17, 0, 'A', 9)}${T(22.5, 17, 0, 'B', 9)}${T(11.5, 31, 0, 'C', 9)}${T(22.5, 31, 0, 'D', 9)}
+  <circle cx="17" cy="43" r="2.2" fill="${open ? '#111' : '#fff'}" stroke-width="1.4"/>`, '0 0 34 52', 34, 52);
+
+const SHELF2 = [['M', 0], ['S', 1], ['L', 0], ['T', 1], ['A', 1], ['W', 0], ['R', 1], ['P', 0]];   // [letter, tall]
+function booksArt(w = 200) {
+  const books = SHELF2.map(([ch, tall], i) => {
+    const x = 26 + i * 24, h = tall ? 62 : 38, t = 84 - h;
+    return `<rect x="${x}" y="${t}" width="20" height="${h}" rx="1.5"/>${T(x + 10, t + h / 2 + 6, 0, ch, 17)}`;
+  }).join('');
+  return G(`
+    <path d="M44 90 L44 110 L60 90 Z M206 90 L206 110 L190 90 Z" stroke-width="2.6"/>
+    ${books}
+    <rect x="12" y="84" width="226" height="7" rx="2"/>
+  `, '0 0 250 116', w, w * 116 / 250);
+}
+
+function safeArt(open) {
+  if (!open) {
+    let dots = '';
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) dots += `<circle cx="${73 + c * 5}" cy="${37 + r * 6}" r="1.4" fill="#111" stroke="none"/>`;
+    return G(`
+      <rect x="14" y="94" width="14" height="6" rx="1.5"/><rect x="84" y="94" width="14" height="6" rx="1.5"/>
+      <rect x="6" y="8" width="100" height="86" rx="7" stroke-width="3.5"/>
+      <rect x="16" y="18" width="80" height="66" rx="3"/>
+      <rect x="11" y="30" width="7" height="10" rx="1.5" stroke-width="2"/><rect x="11" y="62" width="7" height="10" rx="1.5" stroke-width="2"/>
+      <circle cx="44" cy="51" r="16"/><circle cx="44" cy="51" r="4.5" fill="#111"/>
+      <path d="M44 35 V47 M44 55 V67 M28 51 H40 M48 51 H60" stroke-width="2.4"/>
+      <rect x="68" y="30" width="20" height="26" rx="2.5"/>${dots}
+      <rect x="70" y="62" width="16" height="5" rx="1.5" fill="#111" stroke="none"/>
+    `, '0 0 112 102', 112, 102);
+  }
+  return G(`
+    <rect x="14" y="94" width="14" height="6" rx="1.5"/><rect x="84" y="94" width="14" height="6" rx="1.5"/>
+    <rect x="6" y="8" width="100" height="86" rx="7" stroke-width="3.5"/>
+    <rect x="16" y="18" width="80" height="66" rx="3" fill="#111"/>
+    <line x1="20" y1="56" x2="92" y2="56" stroke="#fff" stroke-width="2"/>
+    <path d="M16 18 L-2 10 L-2 92 L16 84 Z"/><circle cx="7" cy="51" r="5"/>
+  `, '-4 0 116 102', 116, 102);
+}
+
+const screwdriverArt = (spark = true) => G(`<g transform="rotate(-14 38 22)">
+    <rect x="6" y="13" width="30" height="16" rx="7" fill="#111"/>
+    <path d="M14 16 V26 M20 16 V26 M26 16 V26" stroke="#fff" stroke-width="2"/>
+    <rect x="36" y="16" width="7" height="10" rx="1.5"/>
+    <line x1="43" y1="21" x2="64" y2="21" stroke-width="3.5"/>
+    <path d="M64 18 L71 21 L64 24 Z" stroke-width="2"/></g>
+  ${spark ? '<path class="spark" d="M70 2 V10 M66 6 H74 M6 36 V42 M3 39 H9" stroke-width="2"/>' : ''}`, '0 0 76 46', 76, 46);
+
+const coatRackArt = () => G(`
+  <path d="M40 188 L16 198 M40 188 L64 198 M40 188 L40 198" stroke-width="3.5"/>
+  <line x1="40" y1="190" x2="40" y2="22" stroke-width="4"/><circle cx="40" cy="17" r="5"/>
+  <path d="M40 34 Q28 30 25 40 M40 34 Q52 30 55 40" fill="none"/>
+  <path d="M50 40 Q40 44 34 58 L30 128 Q50 134 70 128 L68 58 Q62 44 50 40 Z"/>
+  <path d="M44 45 L50 62 L56 45" fill="none" stroke-width="2.2"/>
+  <path d="M35 62 L30 112 M66 62 L71 112" fill="none" stroke-width="2"/>
+  <circle cx="50" cy="76" r="2.2" fill="#111" stroke="none"/><circle cx="50" cy="92" r="2.2" fill="#111" stroke="none"/><circle cx="50" cy="108" r="2.2" fill="#111" stroke="none"/>
+  <path d="M56 100 H67" stroke-width="2"/>
+  <path d="M14 44 Q14 32 24 32 Q34 32 34 44 Z"/><ellipse cx="24" cy="45" rx="13" ry="3.5"/>
+`, '0 0 80 202', 80, 202);
+
+const globeArt = () => G(`
+  <ellipse cx="40" cy="110" rx="20" ry="5"/>
+  <line x1="40" y1="108" x2="40" y2="88" stroke-width="3.5"/>
+  <circle cx="40" cy="50" r="28"/>
+  <ellipse cx="40" cy="50" rx="28" ry="9" fill="none" stroke-width="1.3"/>
+  <ellipse cx="40" cy="50" rx="11" ry="28" fill="none" stroke-width="1.3"/>
+  <path d="M24 36 Q32 28 40 34 Q44 40 36 44 Q28 46 24 36 Z M46 54 Q56 50 58 60 Q56 70 48 68 Q42 64 46 54 Z" fill="#111" stroke-width="1.5"/>
+  <path d="M44 16 A34 34 0 0 1 44 84 L40 88" fill="none" stroke-width="3"/>
+`, '0 0 80 116', 80, 116);
+
+const deskLampArt = () => G(`
+  <ellipse cx="20" cy="70" rx="14" ry="4.5"/>
+  <path d="M20 68 L28 40 L46 30" fill="none" stroke-width="3.5"/><circle cx="28" cy="40" r="2.6"/>
+  <path d="M38 20 L58 30 L52 42 L32 32 Z"/>
+`, '0 0 60 76', 60, 76);
+
+const cactusArt = () => G(`
+  <path d="M28 54 L19 54 Q14 54 14 48 L14 36 Q14 31 18 31 Q22 31 22 36 L22 46 L28 46 Z"/>
+  <path d="M42 44 L50 44 L50 30 Q50 25 54 25 Q58 25 58 30 L58 44 Q58 52 50 52 L42 52 Z"/>
+  <path d="M28 74 L28 26 Q28 14 35 14 Q42 14 42 26 L42 74 Z"/>
+  <path d="M33 22 V30 M37 36 V44 M33 50 V58" stroke-width="1.5"/>
+  <path d="M18 78 L52 78 L48 102 L22 102 Z"/><rect x="14" y="70" width="42" height="9" rx="3"/>
+`, '0 0 70 104', 70, 104);
+
+const rug2Art = () => G(`
+  <ellipse cx="110" cy="70" rx="104" ry="64"/>
+  <ellipse cx="110" cy="70" rx="92" ry="53" fill="none" stroke-width="2" stroke-dasharray="5 6"/>
+  <ellipse cx="110" cy="70" rx="58" ry="31" fill="none" stroke-width="2"/>
+  <path d="M110 54 L115 65 L126 70 L115 75 L110 86 L105 75 L94 70 L105 65 Z" stroke-width="2"/>
+`, '0 0 220 140', 320, 204);
+
+function note2BigArt() {
+  const hs = [30, 52, 30, 52, 52, 30, 52, 30];
+  const books = hs.map((h, i) => {
+    const x = 92 + i * 20;
+    return `<rect x="${x}" y="${176 - h}" width="16" height="${h}" rx="1.5" stroke-width="2.4"/>` +
+      (h > 40 ? `<path d="M${x + 8} ${176 - h - 18} V${176 - h - 6} M${x + 4} ${176 - h - 13} L${x + 8} ${176 - h - 18} L${x + 12} ${176 - h - 13}" fill="none" stroke-width="2"/>` : '');
+  }).join('');
+  return G(`
+    <path d="M14 14 L326 8 L330 236 L10 242 Z"/>
+    <rect x="148" y="0" width="46" height="18" transform="rotate(4 170 9)" stroke-width="2"/>
+    ${T(170, 58, 0, 'only the tall ones', 30)}
+    ${T(170, 92, 0, 'know the way out…', 30)}
+    <line x1="80" y1="177" x2="260" y2="177" stroke-width="3"/>
+    ${books}
+    ${T(170, 214, 0, 'read them left → right', 20, 400)}
+  `, '0 0 340 250', 340, 250);
+}
+
+/* ---------- Room 3 art ---------- */
+const MELODY = [2, 0, 4, 1];           // pitch of each note: 0 = lowest (longest bar) … 4 = highest (shortest bar)
+const CLOCK_ANSWER = [2, 15];          // 2:15 (the projector shows it mirrored)
+const TOOLBOX_CODE = '439';            // ▲=4 ● =3 ■=9 from the chalkboard
+
+function clockFace(cx, cy, r, h, m, sw = 1) {
+  let t = '';
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6, r1 = i % 3 === 0 ? r * .74 : r * .82;
+    t += `<line x1="${cx + Math.sin(a) * r1}" y1="${cy - Math.cos(a) * r1}" x2="${cx + Math.sin(a) * r * .92}" y2="${cy - Math.cos(a) * r * .92}" stroke-width="${(i % 3 === 0 ? 3 : 1.6) * sw}"/>`;
+  }
+  const ha = ((h % 12) + m / 60) * Math.PI / 6, ma = m * Math.PI / 30;
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" stroke-width="${3 * sw}"/>${t}
+    <line x1="${cx}" y1="${cy}" x2="${cx + Math.sin(ha) * r * .48}" y2="${cy - Math.cos(ha) * r * .48}" stroke-width="${4.5 * sw}"/>
+    <line x1="${cx}" y1="${cy}" x2="${cx + Math.sin(ma) * r * .74}" y2="${cy - Math.cos(ma) * r * .74}" stroke-width="${2.6 * sw}"/>
+    <circle cx="${cx}" cy="${cy}" r="${2.6 * sw}" fill="#111" stroke="none"/>`;
+}
+
+function boardArt(w = 200) {
+  const C = (x, y, txt, size = 22) => `<text x="${x}" y="${y}" font-family="Gaegu, 'Comic Sans MS', cursive" font-size="${size}" font-weight="700" text-anchor="middle" fill="#fff" stroke="none">${txt}</text>`;
+  const row = (y, a, op, b, res) => `<g fill="none" stroke="#fff" stroke-width="2.4">${shp(a, 46, y - 7, 9)}${shp(b, 102, y - 7, 9)}</g>
+    ${C(74, y, op)}${C(130, y, '=')}${C(156, y, res)}`;
+  return G(`
+    <rect x="3" y="3" width="194" height="118" rx="3" stroke-width="4"/>
+    <rect x="11" y="11" width="178" height="102" fill="#111" stroke-width="2"/>
+    ${row(40, 'tri', '+', 'tri', '8')}${row(70, 'tri', '+', 'circ', '7')}${row(100, 'sq', '−', 'circ', '6')}
+    <rect x="22" y="121" width="156" height="6" rx="2"/><rect x="132" y="116" width="14" height="5" rx="1.5" stroke-width="1.6"/>
+  `, '0 0 200 130', w, w * 130 / 200);
+}
+
+function cuckooArt(h, m, open, w = 90) {
+  return G(`
+    <path d="M32 112 V128 M58 112 V124" stroke-width="1.6" stroke-dasharray="2 3"/>
+    <ellipse cx="32" cy="134" rx="5" ry="8"/><ellipse cx="58" cy="130" rx="5" ry="8"/>
+    <line x1="45" y1="112" x2="45" y2="138" stroke-width="2"/><circle cx="45" cy="142" r="6"/>
+    <rect x="12" y="40" width="66" height="72" rx="2"/>
+    <path d="M2 46 L45 6 L88 46" stroke-width="4" fill="#fff"/>
+    <path d="M14 40 L45 12 L76 40 Z" fill="none" stroke-width="1.5"/>
+    ${open ? `<rect x="37" y="45" width="16" height="15" fill="#111"/>
+       <circle cx="45" cy="46" r="7"/><path d="M51 45 L58 47 L51 49" stroke-width="2"/><circle cx="43" cy="44" r="1.3" fill="#111" stroke="none"/>`
+      : `<rect x="37" y="45" width="16" height="15"/><line x1="45" y1="45" x2="45" y2="60" stroke-width="1.5"/>`}
+    ${clockFace(45, 86, 20, h, m, .8)}
+  `, '0 0 90 152', w, w * 152 / 90);
+}
+
+const fuseBoxArt = on => G(`
+  <rect x="2" y="2" width="38" height="54" rx="3"/>
+  <path d="M22 7 L16 15 L21 15 L18 22 L26 12 L21 12 Z" fill="#111" stroke-width="1.2"/>
+  ${[26, 36, 46].map((y, i) => (i < 2 || on)
+    ? `<rect x="9" y="${y - 3}" width="24" height="7" rx="2" stroke-width="1.6"/><rect x="9" y="${y - 3}" width="4" height="7" fill="#111" stroke-width="1"/><rect x="29" y="${y - 3}" width="4" height="7" fill="#111" stroke-width="1"/>`
+    : `<rect x="9" y="${y - 3}" width="24" height="7" rx="2" stroke-width="1.6" stroke-dasharray="2 2"/>`).join('')}
+`, '0 0 42 58', 42, 58);
+
+function projectionInner(mirror) {
+  const pic = `${clockFace(85, 58, 34, CLOCK_ANSWER[0], CLOCK_ANSWER[1])}${T(85, 112, 0, 'TIME', 18)}`;
+  return mirror ? `<g transform="translate(170 0) scale(-1 1)">${pic}</g>` : pic;
+}
+const screenArt = on => G(`
+  <rect x="0" y="0" width="170" height="8" rx="3"/>
+  <rect x="8" y="8" width="154" height="114" stroke-width="2.5"/>
+  ${on ? `<rect x="14" y="14" width="142" height="102" fill="none" stroke-width="1.5" stroke-dasharray="3 5"/>${projectionInner(true)}` : ''}
+  <rect x="4" y="120" width="162" height="6" rx="3"/>
+  <line x1="85" y1="126" x2="85" y2="136" stroke-width="1.5"/><circle cx="85" cy="139" r="3"/>
+`, '0 0 170 142', 170, 142);
+
+const roundWinArt = () => G(`
+  <circle cx="55" cy="55" r="52" stroke-width="5"/><circle cx="55" cy="55" r="44" stroke-width="2"/>
+  <circle cx="68" cy="40" r="11" fill="#111" stroke="none"/><circle cx="73" cy="36" r="10" fill="#fff" stroke="none"/>
+  <line x1="55" y1="11" x2="55" y2="99" stroke-width="3"/><line x1="11" y1="55" x2="99" y2="55" stroke-width="3"/>
+  <circle cx="30" cy="34" r="1.6" fill="#111" stroke="none"/><circle cx="36" cy="72" r="1.6" fill="#111" stroke="none"/><circle cx="78" cy="76" r="1.6" fill="#111" stroke="none"/>
+`, '0 0 110 110', 110, 110);
+
+function toolboxArt(open) {
+  const latch = `<g fill="none" stroke-width="1.5">${shp('tri', 49, 34, 3)}${shp('circ', 55, 34, 3)}${shp('sq', 61, 34, 3)}</g>`;
+  if (!open) return G(`
+    <path d="M40 16 Q40 4 55 4 Q70 4 70 16" fill="none" stroke-width="4"/>
+    <path d="M6 30 L14 16 L96 16 L104 30 Z"/>
+    <rect x="6" y="30" width="98" height="44" rx="4"/>
+    <line x1="6" y1="50" x2="104" y2="50" stroke-width="1.6"/>
+    <rect x="43" y="26" width="24" height="16" rx="2.5"/>${latch}
+  `, '0 0 110 80', 110, 80);
+  return G(`
+    <path d="M10 32 L4 6 L106 6 L100 32 Z"/>
+    <path d="M6 32 L104 32 L98 40 L12 40 Z" fill="#111"/>
+    <rect x="6" y="36" width="98" height="38" rx="4"/>
+    <line x1="6" y1="54" x2="104" y2="54" stroke-width="1.6"/>
+  `, '0 0 110 80', 110, 80);
+}
+
+const crankArt = (spark = true) => G(`
+  <rect x="8" y="30" width="12" height="12" rx="2" fill="#111"/>
+  <path d="M14 32 L14 12 L44 12" fill="none" stroke-width="5"/>
+  <rect x="40" y="5" width="18" height="13" rx="6" fill="#111"/>
+  ${spark ? '<path class="spark" d="M56 26 V34 M52 30 H60 M4 6 V12 M1 9 H7" stroke-width="2"/>' : ''}
+`, '0 0 64 48', 64, 48);
+
+const NOTE_NAMES = ['C', 'D', 'E', 'F', 'G'];
+/* gramophone top (turntable + horn); its base is a real 3D box */
+function gramophoneArt(playing) {
+  const note = (x, y) => `<g class="spark"><ellipse cx="${x}" cy="${y}" rx="4" ry="3" fill="#111" stroke="none" transform="rotate(-20 ${x} ${y})"/><path d="M${x + 3.5} ${y - 1} V${y - 14} Q${x + 8} ${y - 12} ${x + 10} ${y - 8}" fill="none" stroke-width="1.8"/></g>`;
+  return G(`
+    <ellipse cx="50" cy="84" rx="32" ry="7"/><ellipse cx="50" cy="83" rx="23" ry="4.5" fill="#111"/>
+    <path d="M70 83 L68 46" stroke-width="3.5"/>
+    <path d="M68 46 Q50 34 40 8 Q68 0 92 16 Q78 30 68 46 Z"/>
+    <ellipse cx="66" cy="12" rx="26" ry="7" transform="rotate(14 66 12)" fill="none" stroke-width="1.6"/>
+    ${playing ? `<path d="M84 88 H96 V98" fill="none" stroke-width="4"/><rect x="92" y="96" width="8" height="10" rx="3" fill="#111"/>
+       ${note(18, 50)}${note(30, 30)}${note(98, 56)}` : ''}
+  `, '0 0 104 92', 104, 92);
+}
+function gramophoneArtOld(playing) {
+  const note = (x, y) => `<g class="spark"><ellipse cx="${x}" cy="${y}" rx="4" ry="3" fill="#111" stroke="none" transform="rotate(-20 ${x} ${y})"/><path d="M${x + 3.5} ${y - 1} V${y - 14} Q${x + 8} ${y - 12} ${x + 10} ${y - 8}" fill="none" stroke-width="1.8"/></g>`;
+  return G(`
+    <rect x="18" y="108" width="10" height="6" rx="1.5"/><rect x="72" y="108" width="10" height="6" rx="1.5"/>
+    <rect x="14" y="74" width="72" height="35" rx="3"/>
+    <rect x="22" y="82" width="56" height="20" rx="2" stroke-width="1.5"/>
+    <ellipse cx="50" cy="73" rx="34" ry="7"/><ellipse cx="50" cy="72" rx="24" ry="4.5" fill="#111"/>
+    <path d="M70 72 L68 46" stroke-width="3.5"/>
+    <path d="M68 46 Q50 34 40 8 Q68 0 92 16 Q78 30 68 46 Z"/>
+    <ellipse cx="66" cy="12" rx="26" ry="7" transform="rotate(14 66 12)" fill="none" stroke-width="1.6"/>
+    ${playing ? `<path d="M86 90 H96 V80" fill="none" stroke-width="4"/><rect x="92" y="72" width="8" height="10" rx="3" fill="#111"/>
+       ${note(18, 40)}${note(30, 22)}${note(96, 52)}` : `<circle cx="86" cy="90" r="3" fill="#111" stroke="none"/>`}
+  `, '0 0 104 120', 104, 120);
+}
+
+function xyloArt(open, w = 150, big = false) {
+  const bars = [0, 1, 2, 3, 4].map(i => {
+    const x = 20 + i * 24, h = 50 - i * 7, t = 32 - h / 2;
+    return `<g ${big ? `data-bar="${i}"` : ''}><rect x="${x}" y="${t}" width="18" height="${h}" rx="3"/>
+      ${T(x + 9, 37, 0, NOTE_NAMES[i], 13)}</g>`;
+  }).join('');
+  return G(`
+    <line x1="12" y1="18" x2="142" y2="22" stroke-width="3"/><line x1="12" y1="46" x2="142" y2="42" stroke-width="3"/>
+    ${bars}
+    <rect x="12" y="58" width="130" height="10" rx="3"/>
+
+  `, '0 0 154 70', w, w * 70 / 154);
+}
+
+function sheetArt(w = 440) {
+  let staff = '';
+  for (let i = 0; i < 5; i++) staff += `<line x1="40" y1="${70 + i * 10}" x2="270" y2="${70 + i * 10}" stroke-width="1.6"/>`;
+  /* treble staff: bottom line = E, so C sits on a ledger line below, D just under the staff */
+  const notes = MELODY.map((p, i) => {
+    const x = 100 + i * 46, y = 120 - p * 5;
+    return `${p === 0 ? `<line x1="${x - 12}" y1="120" x2="${x + 12}" y2="120" stroke-width="1.6"/>` : ''}
+      <ellipse cx="${x}" cy="${y}" rx="6.5" ry="4.6" fill="#111" stroke="none" transform="rotate(-20 ${x} ${y})"/>
+      <line x1="${x + 6}" y1="${y - 1}" x2="${x + 6}" y2="${y - 32}" stroke-width="2.2"/>
+      ${T(x, 152, 0, NOTE_NAMES[p], 20)}`;
+  }).join('');
+  return G(`
+    <rect x="10" y="10" width="280" height="160" rx="6"/>
+    <circle cx="282" cy="90" r="0" />
+    ${T(150, 42, 0, 'a little tune', 26)}
+    ${staff}
+    <path d="M48 112 Q42 92 52 80 Q60 70 54 62 Q46 70 50 88 Q54 112 62 104 Q66 94 56 94" fill="none" stroke-width="2.2"/>
+    ${notes}
+  `, '0 0 300 180', w, w * 180 / 300);
+}
+
+const fuseArt = (spark = true) => G(`
+  <rect x="14" y="14" width="34" height="14" rx="4"/>
+  <rect x="10" y="13" width="8" height="16" rx="2" fill="#111"/><rect x="44" y="13" width="8" height="16" rx="2" fill="#111"/>
+  <path d="M19 21 L23 17 L27 25 L31 17 L35 25 L39 17 L43 21" fill="none" stroke-width="1.6"/>
+  ${spark ? '<path class="spark" d="M56 2 V10 M52 6 H60 M4 32 V38 M1 35 H7" stroke-width="2"/>' : ''}
+`, '0 0 62 42', 62, 42);
+
+/* projector reels + lens (its body and stool are real 3D boxes) */
+const projectorArt = on => G(`
+  ${on ? '<path d="M-6 33 L-48 8 M-6 39 L-50 39 M-6 45 L-48 70" fill="none" stroke-width="2" stroke-dasharray="4 5"/>' : ''}
+  <rect x="-6" y="30" width="12" height="16" rx="2"/><circle cx="-6" cy="38" r="4.5" fill="${on ? '#fff' : '#111'}" stroke-width="1.6"/>
+  <circle cx="22" cy="24" r="11"/><circle cx="46" cy="21" r="13"/>
+  <path d="M22 15 V33 M13 24 H31 M46 10 V32 M35 21 H57" stroke-width="1.6"/>
+  <rect x="14" y="38" width="38" height="8" rx="2"/>
+`, '-22 0 112 48', 112, 48);
+const projectorArtOld = on => G(`
+  ${on ? '<path d="M14 44 L-34 14 M14 50 L-34 80 M14 47 L-36 47" fill="none" stroke-width="2" stroke-dasharray="4 5"/>' : ''}
+  <path d="M28 66 L20 110 M72 66 L80 110 M50 68 L50 110" stroke-width="3"/>
+  <ellipse cx="50" cy="64" rx="34" ry="7"/>
+  <rect x="26" y="34" width="52" height="26" rx="4"/>
+  <rect x="14" y="40" width="12" height="14" rx="2"/><circle cx="16" cy="47" r="4" fill="${on ? '#fff' : '#111'}" stroke-width="1.6"/>
+  <circle cx="40" cy="22" r="11"/><circle cx="66" cy="20" r="13"/>
+  <path d="M40 13 V31 M31 22 H49 M66 9 V31 M55 20 H77" stroke-width="1.6"/>
+  <circle cx="70" cy="47" r="3" fill="${on ? '#111' : '#fff'}" stroke-width="1.5"/>
+`, '-36 0 136 114', 136, 114);
+
+function trunkArt(open) {
+  if (!open) return G(`
+    <rect x="8" y="36" width="104" height="48" rx="3"/>
+    <path d="M8 38 L8 26 Q8 14 20 14 L100 14 Q112 14 112 26 L112 38 Z"/>
+    <path d="M30 14 V84 M90 14 V84" stroke-width="6"/><path d="M30 14 V84 M90 14 V84" stroke="#fff" stroke-width="2"/>
+    <rect x="52" y="32" width="16" height="14" rx="2"/><circle cx="60" cy="39" r="2" fill="#111" stroke="none"/>
+    <path d="M8 76 H18 V84 M112 76 H102 V84" fill="none" stroke-width="2"/>
+  `, '0 0 120 90', 120, 90);
+  return G(`
+    <path d="M10 38 L16 4 L104 4 L110 38 Z"/>
+    <path d="M10 38 L110 38 L102 46 L18 46 Z" fill="#111"/>
+    <rect x="8" y="42" width="104" height="42" rx="3"/>
+    <path d="M30 42 V84 M90 42 V84" stroke-width="6"/><path d="M30 42 V84 M90 42 V84" stroke="#fff" stroke-width="2"/>
+    <path d="M8 76 H18 V84 M112 76 H102 V84" fill="none" stroke-width="2"/>
+  `, '0 0 120 90', 120, 90);
+}
+
+const mirrorArt = (spark = true) => G(`
+  <rect x="21" y="40" width="8" height="22" rx="3" fill="#111" transform="rotate(12 25 50)"/>
+  <ellipse cx="22" cy="24" rx="15" ry="19" stroke-width="3.5"/>
+  <path d="M14 16 Q18 10 24 10 M13 24 Q14 20 16 18" fill="none" stroke-width="1.6"/>
+  ${spark ? '<path class="spark" d="M44 4 V12 M40 8 H48" stroke-width="2"/>' : ''}
+`, '0 0 50 64', 50, 64);
+
+const telescopeArt = () => G(`
+  <path d="M46 82 L20 138 M46 82 L72 138 M46 82 L46 138" stroke-width="3"/>
+  <circle cx="46" cy="80" r="4"/>
+  <path d="M18 70 L72 26 L82 38 L28 82 Z"/>
+  <path d="M72 26 L80 18 L90 30 L82 38 Z"/>
+  <path d="M18 70 L12 74 L22 86 L28 82" />
+  <line x1="46" y1="48" x2="54" y2="58" stroke-width="1.5"/>
+`, '0 0 92 140', 92, 140);
+
+const birdcageArt = () => G(`
+  <defs><clipPath id="cageclip"><path d="M10 92 Q10 30 40 28 Q70 30 70 92 Z"/></clipPath></defs>
+  <circle cx="40" cy="20" r="6" fill="none"/>
+  <path d="M10 92 Q10 30 40 28 Q70 30 70 92 Z"/>
+  <g clip-path="url(#cageclip)" stroke-width="1.8">${[18, 26, 34, 42, 50, 58, 66].map(x => `<line x1="${x}" y1="20" x2="${x}" y2="92"/>`).join('')}</g>
+  <path d="M10 92 Q10 30 40 28 Q70 30 70 92" fill="none"/>
+  <line x1="22" y1="66" x2="58" y2="66" stroke-width="2.4"/>
+  <rect x="6" y="90" width="68" height="10" rx="3"/>
+`, '0 0 80 102', 80, 102);
+
+const armchairArt = () => G(`
+  <rect x="20" y="104" width="8" height="12" rx="2"/><rect x="96" y="104" width="8" height="12" rx="2"/>
+  <path d="M22 70 L22 26 Q22 8 62 8 Q102 8 102 26 L102 70 Z"/>
+  <circle cx="46" cy="30" r="2" fill="#111" stroke="none"/><circle cx="62" cy="26" r="2" fill="#111" stroke="none"/><circle cx="78" cy="30" r="2" fill="#111" stroke="none"/>
+  <circle cx="54" cy="46" r="2" fill="#111" stroke="none"/><circle cx="70" cy="46" r="2" fill="#111" stroke="none"/>
+  <rect x="24" y="68" width="76" height="22" rx="8"/>
+  <path d="M8 56 Q8 46 20 46 Q30 46 30 56 L30 104 L8 104 Z"/>
+  <path d="M116 56 Q116 46 104 46 Q94 46 94 56 L94 104 L116 104 Z"/>
+  <rect x="26" y="88" width="72" height="16"/>
+`, '0 0 124 120', 124, 120);
+
+/* face drawings for 3D furniture (sized in face pixels) */
+const faceSVG = (w, h, inner) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><g fill="#fff" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
+/* legs face for an open table: the top edge comes from the table top; when sharedLeft, the left
+   corner leg's outer edge is already drawn by the neighbouring face, so it is skipped here */
+const tableLegs = (w, h, apron = 14, shelf = true, slot = null, sharedLeft = false) => {
+  const L = 10, b = h - 1.5;
+  return faceSVG(w, h, `
+  <rect x="0" y="0" width="${w}" height="${apron}" stroke="none"/>
+  <rect x="0" y="0" width="${L}" height="${h}" stroke="none"/><rect x="${w - L}" y="0" width="${L}" height="${h}" stroke="none"/>
+  ${shelf ? `<rect x="${L}" y="${h - 22}" width="${w - 2 * L}" height="7"/>` : ''}
+  <path d="M${L} ${apron} H${w - L}" fill="none"/>
+  <path d="${sharedLeft ? `M0 ${b} H${L} V${apron}` : `M1.5 0 V${b} H${L} V${apron}`}" fill="none"/>
+  <path d="M${w - L} ${apron} V${b} H${w - 1.5} V0" fill="none"/>
+  ${slot ? `<rect x="${slot[0]}" y="3" width="${slot[1]}" height="${apron - 3}" stroke-width="2.4"/>` : ''}`);
+};
+const knobFace = (w, h) => faceSVG(w, h, `<rect x="${w / 2 - 8}" y="${h / 2 - 2.5}" width="16" height="5" rx="2" fill="#111" stroke="none"/>`);
+const doorsFace = (w, h) => faceSVG(w, h, `
+  <rect x="8" y="7" width="${w / 2 - 11}" height="${h - 14}" rx="2" stroke-width="2.4"/>
+  <rect x="${w / 2 + 3}" y="7" width="${w / 2 - 11}" height="${h - 14}" rx="2" stroke-width="2.4"/>
+  <circle cx="${w / 2 - 8}" cy="${h / 2}" r="2.5" fill="#111"/><circle cx="${w / 2 + 8}" cy="${h / 2}" r="2.5" fill="#111"/>`);
+const drawersFace = (w, h, n = 3, hollowFirst = false) => faceSVG(w, h, [...Array(n)].map((_, i) => {
+  const dh = (h - 12) / n, y = 6 + i * dh;
+  if (i === 0 && hollowFirst) return `<rect x="8" y="${y + 2}" width="${w - 16}" height="${dh - 4}" stroke-width="2.4"/>`;
+  return `<rect x="8" y="${y + 2}" width="${w - 16}" height="${dh - 4}" rx="2" stroke-width="2.4"/>
+    <rect x="${w / 2 - 9}" y="${y + dh / 2 - 2.5}" width="18" height="5" rx="2" fill="#111" stroke="none"/>`;
+}).join(''));
+/* xylophone bars lying flat, drawn on the top of its 3D frame */
+const xyloTop = (w, d) => faceSVG(w, d, `
+  <line x1="4" y1="${d * .3}" x2="${w - 4}" y2="${d * .3}" stroke-width="2.4"/><line x1="4" y1="${d * .7}" x2="${w - 4}" y2="${d * .7}" stroke-width="2.4"/>
+  ${NOTE_NAMES.map((n, i) => {
+    const bw = 17, x = 8 + i * 21, len = d - 6 - i * 5, y = (d - len) / 2;
+    return `<rect x="${x}" y="${y}" width="${bw}" height="${len}" rx="3" stroke-width="2.2"/>
+      <text x="${x + bw / 2}" y="${d / 2 + 4.5}" font-family="Gaegu, 'Comic Sans MS', cursive" font-size="13" font-weight="700" text-anchor="middle" fill="#111">${n}</text>`;
+  }).join('')}`);
+const toolboxLid = (w, d) => faceSVG(w, d, `<path d="M${w / 2 - 16} ${d / 2} H${w / 2 + 16}" stroke-width="7"/><path d="M${w / 2 - 16} ${d / 2} H${w / 2 + 16}" stroke="#fff" stroke-width="2.5"/>`);
+const toolboxFront = (w, h) => faceSVG(w, h, `
+  <line x1="0" y1="9" x2="${w}" y2="9" stroke-width="1.6"/>
+  <rect x="${w / 2 - 14}" y="4" width="28" height="13" rx="2.5" stroke-width="2.2"/>
+  <g fill="none" stroke-width="1.5">${shp('tri', w / 2 - 7, 10.5, 3)}${shp('circ', w / 2, 10.5, 3)}${shp('sq', w / 2 + 7, 10.5, 3)}</g>`);
+const ventsFace = (w, h) => faceSVG(w, h, `<path d="${[...Array(4)].map((_, i) => `M8 ${6 + i * 4} H${w - 8}`).join(' ')}" stroke-width="1.5"/>`);
+const grilleFace = (w, h) => faceSVG(w, h, `<rect x="8" y="5" width="${w - 16}" height="${h - 10}" rx="3" stroke-width="2"/><path d="${[...Array(5)].map((_, i) => `M${14 + i * ((w - 28) / 4)} 8 V${h - 8}`).join(' ')}" stroke-width="1.4"/>`);
+const tapeTop = (w, d) => faceSVG(w, d, `<path d="M${w / 2} 0 V${d}" stroke-width="6" stroke="#111"/><path d="M${w / 2} 0 V${d}" stroke-width="2" stroke="#fff"/>`);
+const boxSide = (w, h, arrows = false) => faceSVG(w, h, arrows
+  ? `<path d="M${w / 2 - 8} ${h / 2 + 4} V${h / 2 - 8} M${w / 2 - 12} ${h / 2 - 4} L${w / 2 - 8} ${h / 2 - 8} L${w / 2 - 4} ${h / 2 - 4} M${w / 2 + 6} ${h / 2 + 4} V${h / 2 - 8} M${w / 2 + 2} ${h / 2 - 4} L${w / 2 + 6} ${h / 2 - 8} L${w / 2 + 10} ${h / 2 - 4}" fill="none" stroke-width="2"/>`
+  : `<path d="M8 10 H${w - 8}" stroke-width="1.6" stroke-dasharray="4 4"/>`);
+
+/* a real 3D box: w along x, d along y, h up; optional lifted z */
+function box3d({ x, y, w, d, h, z = 0, act, id, lid = false, lidAxis = 'y', inner = false, drawer = 0, axis = 'y', noTop = false, lv = 3,
+                 top = '', topCls = '', front = '', frontCls = '', side = '', sideCls = '', door = null }) {
+  const c = document.createElement('div');
+  c.className = `box3d lv${lv}` + (drawer ? ' drawer3d' : '') + (noTop ? ' notop' : '') + (lid ? ' lidbox' : '');
+  c.dataset.axis = axis;
+  if (act) c.dataset.act = act;
+  if (id) c.id = id;
+  c.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${d}px;transform:translate3d(0,0,${z}px)`;
+  c.dataset.h = h; c.dataset.z = z; c.dataset.slide = drawer;
+  c.innerHTML = `
+    ${inner ? `<div class="bf binner" style="width:${w}px;height:${d}px;transform:translateZ(3px)"></div>` : ''}
+    ${(noTop || lid) ? `<div class="bf bside bwall" style="left:0;top:${d - h}px;width:${d}px;height:${h}px"></div>
+               <div class="bf bfront bwall back" style="top:${-h}px;width:${w}px;height:${h}px"></div>` : ''}
+    ${noTop ? '' : `<div class="bf btop ${lid ? 'lid' : ''} ${topCls}" data-axis="${lidAxis}" style="width:${w}px;height:${d}px;transform:translateZ(${h}px);${lidAxis === 'x' ? 'transform-origin:0 50%;' : ''}">${top}</div>`}
+    <div class="bf bfront ${frontCls}" style="top:${d - h}px;width:${w}px;height:${h}px">${front}</div>
+    <div class="bf bside ${sideCls}" style="left:${w}px;top:${d - h}px;width:${d}px;height:${h}px">${side}</div>
+    ${door !== null ? `<div class="bf bdoor" style="top:${d - h + 1}px;width:${w}px;height:${h}px;transform:rotateX(-90deg)">${door}</div>` : ''}`;
+  room.appendChild(c);
+  return c;
+}
+/* open/close a lid or drawer using plain pixel transforms */
+function setBoxOpen(box, open) {
+  const h = +box.dataset.h, z = +box.dataset.z, slide = +box.dataset.slide;
+  const lid = box.querySelector(':scope > .lid'), door = box.querySelector(':scope > .bdoor');
+  const changed = box.dataset.open !== String(open);
+  box.dataset.open = open;
+  if (lid) box.classList.toggle('isopen', open);   /* the rim gets its own edge once the lid lifts */
+  /* animate only while actually opening/closing, never on zoom */
+  const mover = slide ? box : (lid || door);
+  if (mover && changed && (open || box.classList.contains('book'))) { mover.classList.add('anim'); setTimeout(() => mover.classList.remove('anim'), 800); }
+  if (slide) {
+    const o = open ? slide : 0;
+    box.style.transform = box.dataset.axis === 'x' ? `translate3d(${o}px,0,${z}px)` : `translate3d(0,${o}px,${z}px)`;
+  }
+  if (door) door.style.transform = 'rotateX(-90deg)' + (open ? ' rotateY(-105deg)' : '');
+  if (lid) lid.style.transform = `translateZ(${h}px)` + (open ? (lid.dataset.axis === 'x' ? ' rotateY(-112deg)' : ' rotateX(112deg)') : '');
+}
+const chestLid = (w, d) => faceSVG(w, d, '');
+const chestFront = (w, h) => faceSVG(w, h, `<rect x="${w / 2 - 8}" y="3" width="16" height="15" rx="2.5" stroke-width="2.4"/><circle cx="${w / 2}" cy="9" r="2.2" fill="#111" stroke="none"/><path d="M${w / 2} 10 V14" stroke-width="2"/>`);
+const chestSide = (w, h) => faceSVG(w, h, '');
+const slotFace = (w, h, sx, sy, sw, sh, inner = '') => faceSVG(w, h, `${inner}<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" stroke-width="2.4"/>`);
+const safeDoor = (w, h) => {
+  let dots = '';
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) dots += `<circle cx="${w - 22 + c * 5}" cy="${14 + r * 6}" r="1.3" fill="#111" stroke="none"/>`;
+  return faceSVG(w, h, `<rect x="5" y="5" width="${w - 10}" height="${h - 10}" rx="2" stroke-width="2"/>
+    <circle cx="${w / 2 - 6}" cy="${h / 2}" r="11" stroke-width="2.6"/><circle cx="${w / 2 - 6}" cy="${h / 2}" r="3.2" fill="#111"/>
+    <path d="M${w / 2 - 6} ${h / 2 - 11} V${h / 2 - 4} M${w / 2 - 6} ${h / 2 + 4} V${h / 2 + 11} M${w / 2 - 17} ${h / 2} H${w / 2 - 10} M${w / 2 - 2} ${h / 2} H${w / 2 + 5}" stroke-width="2"/>
+    <rect x="${w - 26}" y="9" width="18" height="20" rx="2" stroke-width="2"/>${dots}
+    <rect x="1.5" y="12" width="4" height="8" fill="#111" stroke="none"/><rect x="1.5" y="${h - 20}" width="4" height="8" fill="#111" stroke="none"/>`);
+};
+const safeInside = (w, h) => faceSVG(w, h, `<rect x="5" y="5" width="${w - 10}" height="${h - 10}" stroke-width="2.4"/><line x1="5" y1="${h / 2 + 4}" x2="${w - 5}" y2="${h / 2 + 4}" stroke-width="2"/>`);
+const rivets = (w, h) => faceSVG(w, h, [[8, 8], [w - 8, 8], [8, h - 8], [w - 8, h - 8]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2" fill="#111" stroke="none"/>`).join(''));
+
+function buildRoomFurniture() {
+  /* ---------- EASY ---------- */
+  /* TV on its stand, in the middle of the room */
+  box3d({ lv:1, x:232, y:150, w:98, d:52, h:38, act:'tvstand', topCls:'wood', front:doorsFace(98, 38), side:faceSVG(52, 38, '') });
+  box3d({ lv:1, x:270, y:168, w:22, d:16, h:6, z:38, act:'tv' });
+  box3d({ lv:1, x:240, y:170, w:82, d:10, h:52, z:44, act:'tv',
+          front:faceSVG(82, 52, `<rect x="5" y="5" width="72" height="42" rx="2" fill="#111"/>
+            <path d="M16 14 L28 9 M14 22 L36 11" stroke="#fff" stroke-width="2"/>`), side:faceSVG(10, 52, '') });
+  /* couch facing the TV, across the rug */
+  const couchSeat = (w, d) => faceSVG(w, d, `<rect x="18" y="5" width="${w / 2 - 20}" height="${d - 22}" rx="5" stroke-width="2.2"/>
+    <rect x="${w / 2 + 2}" y="5" width="${w / 2 - 20}" height="${d - 22}" rx="5" stroke-width="2.2"/>`);
+  box3d({ lv:1, x:200, y:384, w:164, d:68, h:24, act:'couch', top:couchSeat(164, 68), front:faceSVG(164, 24, ''), side:faceSVG(68, 24, '') });
+  box3d({ lv:1, x:200, y:384, w:16, d:68, h:14, z:24, act:'couch', frontCls:'nb', sideCls:'nb' });
+  box3d({ lv:1, x:348, y:384, w:16, d:68, h:14, z:24, act:'couch', frontCls:'nb', sideCls:'nb' });
+  box3d({ lv:1, x:216, y:438, w:132, d:14, h:34, z:24, act:'couch', frontCls:'nb',
+          front:faceSVG(132, 34, '<path d="M66 6 V30" stroke-width="1.6"/>'), side:faceSVG(14, 34, ''), sideCls:'nb' });
+  /* bench + chest under the window (chest faces the room, lid hinges at the wall) */
+  box3d({ lv:1, x:14, y:356, w:58, d:100, h:34, act:'bench1', topCls:'wood',
+          front:tableLegs(58, 34, 10, false), frontCls:'legs', side:tableLegs(100, 34, 10, false, null, true), sideCls:'legs' });
+  box3d({ lv:1, x:20, y:371, w:44, d:70, h:34, z:34, act:'chest', id:'chestbox', lid:true, lidAxis:'x', inner:true,
+          top:chestLid(44, 70), front:chestSide(44, 34), side:chestFront(70, 34) });
+  /* cabinet under the poster (plant on top); its drawer slides out into the room */
+  box3d({ lv:1, x:14, y:140, w:60, d:60, h:46, act:'drawer', id:'cabinet1', topCls:'wood',
+          front:faceSVG(60, 46, ''), side:slotFace(60, 46, 8, 8, 44, 14) });
+  box3d({ lv:1, x:22, y:148, w:53, d:44, h:14, z:24, act:'drawer', id:'cabDrawer', drawer:40, axis:'x', noTop:true, inner:true,
+          front:faceSVG(53, 14, ''), side:knobFace(44, 14) });
+  /* wall shelf on the back wall, holding only the five books (all slide out together) */
+  box3d({ lv:1, x:96, y:0, w:6, d:22, h:14, z:136, act:'shelf' });                 // brackets
+  box3d({ lv:1, x:166, y:0, w:6, d:22, h:14, z:136, act:'shelf' });
+  box3d({ lv:1, x:84, y:0, w:100, d:30, h:6, z:150, act:'shelf', topCls:'wood' });  // board
+  const BOOKS = [[40, 0], [34, 0], [46, 1], [37, 0], [42, 0]];
+  BOOKS.forEach(([bh, dark], i) => {
+    box3d({ lv:1, x:98 + i * 15, y:4, w:12, d:22, h:bh, z:156, act:'shelf',
+      topCls: dark ? 'darkbook' : '', frontCls: dark ? 'darkbook' : '', sideCls: dark ? 'darkbook' : '' });
+  });
+
+  /* ---------- MEDIUM ---------- */
+  /* low sideboard under the painting, with the safe and the cactus on it */
+  box3d({ lv:2, x:150, y:20, w:150, d:60, h:40, act:'sideboard', topCls:'wood',
+          front:doorsFace(150, 40), side:faceSVG(60, 40, '') });
+  box3d({ lv:2, x:165, y:26, w:70, d:50, h:58, z:40, act:'safe', id:'safebox',
+          top:rivets(70, 50), front:safeInside(70, 58), side:rivets(50, 58), door:safeDoor(70, 58) });
+  /* study table in the middle of the room, notes and a pencil lying on it */
+  const notesTop = (w, d) => faceSVG(w, d, `
+    <g transform="rotate(-8 34 30)"><rect x="14" y="12" width="36" height="34" stroke-width="2"/>
+      <path d="M20 21 H44 M20 27 H42 M20 33 H44 M20 39 H36" stroke-width="1.4"/></g>
+    <g transform="rotate(10 64 28)"><rect x="46" y="10" width="34" height="32" stroke-width="2"/>
+      <path d="M52 18 H74 M52 24 H70 M52 30 H74" stroke-width="1.4"/><path d="M52 36 Q58 32 64 36 T74 36" fill="none" stroke-width="1.4"/></g>
+    <g transform="rotate(-24 90 40)"><rect x="76" y="37" width="28" height="5" rx="1.5" stroke-width="1.8"/><path d="M104 37 L111 39.5 L104 42" stroke-width="1.6"/><rect x="72" y="37" width="5" height="5" fill="#111" stroke="none"/></g>`);
+  box3d({ lv:2, x:288, y:288, w:116, d:62, h:50, act:'studytable', topCls:'', top:notesTop(116, 62),
+          front:tableLegs(116, 50, 10, false), frontCls:'legs', side:tableLegs(62, 50, 10, false, null, true), sideCls:'legs' });
+  /* chair pulled up to the table: seat on legs + a slatted backrest */
+  box3d({ lv:2, x:323, y:358, w:46, d:40, h:28, act:'chair',
+          front:tableLegs(46, 28, 6, false), frontCls:'legs', side:tableLegs(40, 28, 6, false, null, true), sideCls:'legs' });
+  box3d({ lv:2, x:323, y:392, w:46, d:6, h:38, z:28, act:'chair',
+          front:faceSVG(46, 38, '<rect x="10" y="7" width="7" height="24" rx="1.5" stroke-width="2"/><rect x="20" y="7" width="7" height="24" rx="1.5" stroke-width="2"/><rect x="30" y="7" width="7" height="24" rx="1.5" stroke-width="2"/>'),
+          frontCls:'nb', side:faceSVG(6, 38, ''), sideCls:'nb' });
+
+  /* wall shelf on the left wall: eight books with a letter on each spine */
+  box3d({ lv:2, x:0, y:150, w:24, d:6, h:14, z:136, act:'books' });                  // brackets
+  box3d({ lv:2, x:0, y:292, w:24, d:6, h:14, z:136, act:'books' });
+  box3d({ lv:2, x:0, y:116, w:34, d:220, h:6, z:150, act:'books', topCls:'wood' });  // board
+  SHELF2.forEach(([ch, tall], i) => {
+    const bh = tall ? 62 : 38, by = 306 - i * 24;
+    box3d({ lv:2, x:4, y:by, w:26, d:20, h:bh, z:156, act:'books',
+      side: faceSVG(20, bh, `<text x="10" y="${bh / 2 + 6}" font-family="Gaegu, 'Comic Sans MS', cursive" font-size="17" font-weight="700" text-anchor="middle" fill="#111" stroke="none">${ch}</text>`) });
+  });
+
+  /* desk with a real sliding drawer on its long side (desk lamp + globe on top) */
+  box3d({ lv:2, x:40, y:330, w:70, d:150, h:64, act:'desk', id:'deskbox', topCls:'wood',
+          front:faceSVG(70, 64, ''), side:slotFace(150, 64, 45, 8, 60, 16) });
+  box3d({ lv:2, x:48, y:375, w:63, d:60, h:16, z:40, act:'desk', id:'deskDrawer', drawer:44, axis:'x', noTop:true, inner:true,
+          front:faceSVG(63, 16, ''), side:knobFace(60, 16) });
+}
+
+function buildAtticFurniture() {
+  /* workbench under the chalkboard, with the toolbox on it */
+  box3d({ x:90, y:20, w:200, d:72, h:70, act:'bench', topCls:'wood',
+          front:tableLegs(200, 70), frontCls:'legs', side:tableLegs(72, 70, 14, true, null, true), sideCls:'legs' });
+  box3d({ x:150, y:40, w:80, d:34, h:30, z:70, act:'toolbox', id:'tbox', lid:true, inner:true,
+          top:toolboxLid(80, 34), front:toolboxFront(80, 30), side:faceSVG(34, 30, '<line x1="0" y1="9" x2="34" y2="9" stroke-width="1.6"/>') });
+  /* cabinet against the left wall, with the gramophone base on it */
+  box3d({ x:24, y:160, w:96, d:92, h:50, act:'cabinet', topCls:'wood',
+          front:faceSVG(96, 50, ''), side:doorsFace(92, 50) });
+  box3d({ x:40, y:182, w:64, d:46, h:26, z:50, act:'gramo', topCls:'wood', front:grilleFace(64, 26), side:grilleFace(46, 26) });
+  /* low coffee table with a sliding drawer, and the xylophone on top */
+  box3d({ x:176, y:248, w:148, d:72, h:44, act:'ctable', topCls:'wood',
+          front:tableLegs(148, 44, 14, false, [40, 68]), frontCls:'legs', side:tableLegs(72, 44, 14, false, null, true), sideCls:'legs' });
+  box3d({ x:216, y:265, w:68, d:56, h:12, z:30, act:'tdrawer', id:'tdrawer', drawer:46, noTop:true, inner:true,
+          front:knobFace(68, 12), side:faceSVG(56, 12, '') });
+  box3d({ x:192, y:256, w:116, d:48, h:8, z:44, act:'xylo', id:'xylobox', top:xyloTop(116, 48), front:faceSVG(116, 8, ''), side:faceSVG(48, 8, '') });
+  /* dresser with a real top drawer (hand mirror inside); birdcage on top */
+  box3d({ x:476, y:300, w:76, d:100, h:70, act:'dresser', topCls:'wood',
+          front:drawersFace(76, 70, 3, true), side:faceSVG(100, 70, '') });
+  box3d({ x:484, y:331, w:60, d:70, h:17, z:45, act:'dresser', id:'ddrawer', drawer:52, noTop:true, inner:true,
+          front:knobFace(60, 17), side:faceSVG(70, 17, '') });
+  /* projector stool + projector body */
+  box3d({ x:178, y:428, w:44, d:44, h:44, act:'projector', topCls:'wood',
+          front:tableLegs(44, 44, 8, false), frontCls:'legs', side:tableLegs(44, 44, 8, false, null, true), sideCls:'legs' });
+  box3d({ x:180, y:432, w:40, d:36, h:28, z:44, act:'projector' });
+  /* stacked cardboard boxes in the back corner */
+  box3d({ x:14, y:14, w:66, d:66, h:52, act:'boxes', top:tapeTop(66, 66), front:boxSide(66, 52, true), side:boxSide(66, 52) });
+  box3d({ x:22, y:24, w:48, d:46, h:38, z:52, act:'boxes', top:tapeTop(48, 46), front:boxSide(48, 38), side:boxSide(46, 38, true) });
+}
+
+/* small inventory icons */
+const ICON = {
+  crank: () => crankArt(false).replace('width="64" height="48"', 'width="46" height="35"'),
+  fuse:  () => fuseArt(false).replace('width="62" height="42"', 'width="48" height="33"'),
+  mirror: () => mirrorArt(false).replace('width="50" height="64"', 'width="30" height="40"'),
+  key3:  () => G(keyShape(26, 20, -20, 1.05), '0 0 52 40', 44, 34),
+  key:  () => G(keyShape(26, 20, -20, 1.05), '0 0 52 40', 44, 34),
+  battery: () => G(`<rect x="19" y="3" width="10" height="5" rx="1.5"/><rect x="12" y="7" width="24" height="30" rx="4"/><rect x="12" y="26" width="24" height="11" fill="#111" stroke="#111"/><path d="M24 12 V20 M20 16 H28" stroke-width="2.2"/>`, '0 0 48 40', 44, 36),
+  note: () => G(`<path d="M8 32 L11 7 L40 5 L39 32 Z"/><path d="M15 15 L33 13 M15 21 L30 20" stroke-width="1.8"/>`, '0 0 48 38', 42, 34),
+  key2: () => G(keyShape(26, 20, -20, 1.05), '0 0 52 40', 44, 34),
+  note2: () => G(`<path d="M8 32 L11 7 L40 5 L39 32 Z"/><path d="M15 15 L33 13 M15 21 L30 20" stroke-width="1.8"/>`, '0 0 48 38', 42, 34),
+  screwdriver: () => screwdriverArt(false).replace('width="76" height="46"', 'width="50" height="30"'),
+};
+const ITEM_TEXT = {
+  crank: 'A crank handle. It would fit something old-fashioned.',
+  fuse: 'A glass fuse. Something here needs power.',
+  mirror: 'A hand mirror. Handy for things that look backwards… (click the screen while you have it)',
+  key3: 'A key dropped by the cuckoo. It looks like it fits the door!',
+  key2: 'A small key from the vent. It looks like it fits a drawer.',
+  screwdriver: 'A trusty screwdriver. Something in here is screwed shut.',
+  battery: 'A chunky battery. Something in here needs power.',
+  key: 'A tiny brass key. Looks like it fits something small.',
+};
+
+/* ============================================================
+   Scene setup
+   ============================================================ */
+const RX = 58;
+let rz = 45;
+const $ = s => document.querySelector(s);
+const room = $('#room');
+
+$('#clock').innerHTML = clockArt();
+$('#exitsign').innerHTML = exitArt();
+$('#window').innerHTML = windowArt();
+$('#poster').innerHTML = posterArt();
+$('#painting').innerHTML = paintingArt();
+$('#exitsign2').innerHTML = exitArt();
+$('#window2').innerHTML = windowArt();
+$('#rug2').innerHTML = rug2Art();
+['tri', 'circ', 'sq', 'dia'].forEach(n => $('#m-' + n).innerHTML = markArt(n));
+$('#board').innerHTML = boardArt();
+$('#exitsign3').innerHTML = exitArt();
+$('#roundwin').innerHTML = roundWinArt();
+
+const SPR = {
+  lamp:    { x:120, y:120, z:0,  w:70,  h:180, sh:54,  act:'lamp' },
+  plant:   { x:44,  y:170, z:46, w:56,  h:77,  sh:0,   act:'plant' },
+  key:     { x:406, y:368, z:0,  w:70,  h:50,  sh:0,   act:'key' },
+  battery: { x:104, y:172, z:27, w:56,  h:58,  sh:0,   act:'battery' },
+  note:    { x:42,  y:406, z:40, w:70,  h:62,  sh:0,   act:'note' },
+  /* room 2 */
+  screw:   { x:198, y:80,  z:46, w:76,  h:56,  sh:0,   act:'screwdriver', lv:2 },
+  coat:    { x:522, y:172, z:0,  w:80,  h:202, sh:60,  act:'coat',        lv:2 },
+  globe:   { x:76,  y:448, z:64, w:58,  h:84,  sh:0,   act:'globe',       lv:2 },
+  cactus:  { x:286, y:58,  z:40, w:56,  h:83,  sh:0,   act:'cactus',      lv:2 },
+  dlamp:   { x:75,  y:362, z:64, w:60,  h:76,  sh:0,   act:'deskLamp',    lv:2 },
+  key2:    { x:66,  y:118, z:0,  w:70,  h:50,  sh:0,   act:'key2',        lv:2 },
+  note2:   { x:124, y:405, z:43, w:70,  h:62,  sh:0,   act:'note2',       lv:2 },
+  /* room 3 */
+  crank:   { x:190, y:57,  z:74, w:64,  h:56,  sh:0,   act:'crank',    lv:3 },
+  gramo:   { x:72,  y:205, z:76, w:104, h:92,  sh:0,   act:'gramo',    lv:3 },
+  fuse:    { x:250, y:339, z:33, w:62,  h:52,  sh:0,   act:'fuse',     lv:3 },
+  mirror:  { x:514, y:418, z:48, w:50,  h:72,  sh:0,   act:'mirror',   lv:3 },
+  scope:   { x:448, y:178, z:0,  w:92,  h:140, sh:0,   act:'telescope', lv:3 },
+  cage:    { x:515, y:350, z:70, w:80,  h:102, sh:0,   act:'birdcage', lv:3 },
+  key3:    { x:268, y:62,  z:70, w:70,  h:50,  sh:0,   act:'key3',     lv:3 },
+};
+const el = {}, shadowEl = {};
+for (const [name, s] of Object.entries(SPR)) {
+  const d = document.createElement('div');
+  d.className = 'sprite lv' + (s.lv || 1); d.id = 'sp-' + name;
+  d.innerHTML = `<div class="art" data-act="${s.act}"></div>`;
+  room.appendChild(d); el[name] = d;
+  if (false) {   /* shadows removed */
+    const sh = document.createElement('div');
+    sh.className = 'shadow lv' + (s.lv || 1);
+    room.appendChild(sh); shadowEl[name] = sh;
+  }
+}
+
+buildRoomFurniture();
+buildAtticFurniture();
+
+function place(name) {
+  const s = SPR[name], d = el[name];
+  d.style.left = (s.x - s.w / 2) + 'px';
+  d.style.top = (s.y - s.h) + 'px';
+  d.style.width = s.w + 'px';
+  d.style.height = s.h + 'px';
+  d.style.transform = `translateZ(${s.z + 1.5}px) rotateZ(${-rz}deg) rotateX(${-RX}deg)`;   /* tiny lift so floors/tabletops never slice the bottom */
+  const sh = shadowEl[name];
+  if (sh) {
+    const sw = s.sh, shh = s.sh * 0.42;
+    sh.style.left = (s.x - sw / 2) + 'px'; sh.style.top = (s.y - shh / 2) + 'px';
+    sh.style.width = sw + 'px'; sh.style.height = shh + 'px';
+  }
+}
+function applyView() {
+  room.style.transform = `translateY(118px) rotateX(${RX}deg) rotateZ(${rz}deg)`;
+  Object.keys(SPR).forEach(place);
+}
+
+/* ============================================================
+   Game state
+   ============================================================ */
+const S = {
+  rug:false, keyTaken:false, chestOpen:false, booksOut:[false, false, false, false, false],
+  noteTaken:false, doorOpen:false, lamp:false,
+  drawerOpen:false, batteryTaken:false, powered:false,
+  level:1, t1:0,
+  dark:false, everDark:false, sawPainting:false, safeOpen:false, sdTaken:false, ventOpen:false,
+  key2Taken:false, deskOpen:false, note2Taken:false, door2Open:false,
+  sawBoard:false, toolboxOpen:false, crankTaken:false, gramoPlaying:false, xyloSolved:false, fuseTaken:false,
+  powered3:false, dresserOpen:false, mirrorTaken:false, clockH:12, clockM:0, clockSet:false, key3Taken:false, door3Open:false,
+  inv:[], start:0, clicks:0, running:false,
+};
+const S0 = JSON.parse(JSON.stringify(S));   /* fresh copy for resetting */
+
+/* show an item only after its drawer/lid/door has finished opening */
+function reveal(name, ms = 560) {
+  const d = el[name];
+  d.style.visibility = 'hidden';
+  setTimeout(() => { d.style.visibility = ''; d.classList.remove('pop'); void d.offsetWidth; d.classList.add('pop'); }, ms);
+}
+function render() {
+  el.lamp.firstChild.innerHTML = lampArt(S.lamp);
+  el.plant.firstChild.innerHTML = SPR.plant.w < 80 ? plantArt().replace('width="80" height="110"', 'width="56" height="77"') : plantArt();
+  el.key.firstChild.innerHTML = keySpriteArt();
+  el.note.firstChild.innerHTML = noteSpriteArt();
+  $('#rug').innerHTML = rugArt(S.rug);
+  $('#door').innerHTML = doorArt(S.doorOpen);
+  $('#keypad').innerHTML = keypadArt(S.doorOpen, 34, S.powered);
+  el.battery.firstChild.innerHTML = batteryArt();
+  $('#glow').innerHTML = glowArt();
+  $('#glow').classList.toggle('off', !S.lamp);
+  setBoxOpen($('#cabDrawer'), S.drawerOpen);
+  setBoxOpen($('#chestbox'), S.chestOpen);
+  /* room 2 */
+  el.screw.firstChild.innerHTML = screwdriverArt();
+  el.coat.firstChild.innerHTML = coatRackArt();
+  el.globe.firstChild.innerHTML = globeArt();
+  el.cactus.firstChild.innerHTML = cactusArt();
+  el.dlamp.firstChild.innerHTML = deskLampArt();
+  el.key2.firstChild.innerHTML = keySpriteArt();
+  el.note2.firstChild.innerHTML = noteSpriteArt();
+  $('#vent').innerHTML = ventArt(S.ventOpen);
+  $('#switch').innerHTML = switchArt(!S.dark);
+  $('#door2').innerHTML = doorArt(S.door2Open);
+  $('#lock2').innerHTML = letterLockArt(S.door2Open);
+  setBoxOpen($('#deskDrawer'), S.deskOpen);
+  setBoxOpen($('#safebox'), S.safeOpen);
+  el.screw.classList.toggle('hidden', !(S.safeOpen && !S.sdTaken));
+  el.key2.classList.toggle('hidden', !(S.ventOpen && !S.key2Taken));
+  el.note2.classList.toggle('hidden', !(S.deskOpen && !S.note2Taken));
+  /* room 3 */
+  el.crank.firstChild.innerHTML = crankArt();
+  el.gramo.firstChild.innerHTML = gramophoneArt(S.gramoPlaying);
+  el.fuse.firstChild.innerHTML = fuseArt();
+  el.mirror.firstChild.innerHTML = mirrorArt();
+  el.scope.firstChild.innerHTML = telescopeArt();
+  el.cage.firstChild.innerHTML = birdcageArt();
+  el.key3.firstChild.innerHTML = keySpriteArt();
+  $('#cuckoo').innerHTML = cuckooArt(S.clockH, S.clockM, S.clockSet);
+  $('#fusebox').innerHTML = fuseBoxArt(S.powered3);
+  $('#door3').innerHTML = doorArt(S.door3Open);
+  $('#screen').innerHTML = screenArt(S.powered3);
+  el.crank.classList.toggle('hidden', !(S.toolboxOpen && !S.crankTaken));
+  el.fuse.classList.toggle('hidden', !(S.xyloSolved && !S.fuseTaken));
+  el.mirror.classList.toggle('hidden', !(S.dresserOpen && !S.mirrorTaken));
+  setBoxOpen($('#tbox'), S.toolboxOpen);
+  setBoxOpen($('#tdrawer'), S.xyloSolved);
+  setBoxOpen($('#ddrawer'), S.dresserOpen);
+  el.key3.classList.toggle('hidden', !(S.clockSet && !S.key3Taken));
+  const dark = S.level === 2 && S.dark;
+  $('#dark').classList.toggle('on', dark);
+  document.body.classList.toggle('isdark', dark);
+  document.querySelectorAll('.mark').forEach(m => m.classList.toggle('off', !dark));
+  el.battery.classList.toggle('hidden', !(S.drawerOpen && !S.batteryTaken));
+
+  el.key.classList.toggle('hidden', !(S.rug && !S.keyTaken));
+  el.note.classList.toggle('hidden', !(S.chestOpen && !S.noteTaken));
+  renderBag();
+}
+
+function renderBag() {
+  const slots = [...document.querySelectorAll('.slot')];
+  slots.forEach((sl, i) => {
+    const item = S.inv[i];
+    sl.className = 'slot' + (item ? '' : ' empty');
+    sl.innerHTML = item ? ICON[item]() : '';
+    sl.dataset.item = item || '';
+  });
+}
+function addItem(item, fromEl) {
+  S.inv.push(item);
+  const sl = document.querySelectorAll('.slot')[S.inv.length - 1];
+  const finish = () => { renderBag(); sl.classList.add('new'); };
+  if (!fromEl) { finish(); return; }
+  const a = fromEl.getBoundingClientRect(), b = sl.getBoundingClientRect();
+  const fly = document.createElement('div');
+  fly.className = 'fly'; fly.innerHTML = ICON[item]();
+  fly.style.left = (a.left + a.width / 2 - 25) + 'px'; fly.style.top = (a.top + a.height / 2 - 25) + 'px';
+  document.body.appendChild(fly);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    fly.style.left = (b.left + b.width / 2 - 25) + 'px'; fly.style.top = (b.top + b.height / 2 - 25) + 'px';
+    fly.style.transform = 'scale(1)';
+  }));
+  setTimeout(() => { fly.remove(); finish(); }, 620);
+}
+function removeItem(item) { S.inv = S.inv.filter(i => i !== item); renderBag(); }
+const has = item => S.inv.includes(item);
+
+/* ============================================================
+   Feedback: toast + modals
+   ============================================================ */
+let toastTimer;
+function say(msg, ms = 3400) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+function openModal(art, cap) {
+  $('#mArt').innerHTML = art; $('#mCap').textContent = cap || '';
+  $('#modal').classList.remove('hidden');
+}
+function closeModal() { $('#modal').classList.add('hidden'); }
+
+/* ============================================================
+   Interactions
+   ============================================================ */
+const ACT = {
+  rug() {
+    if (!S.rug) { S.rug = true; render(); say('You flip up a corner of the rug… something shiny!'); }
+    else say('A cozy striped rug.');
+  },
+  key() {
+    if (S.keyTaken) return;
+    S.keyTaken = true; addItem('key', el.key.firstChild); render();
+    say('You picked up a tiny key.');
+  },
+  chest() {
+    if (!S.chestOpen) {
+      if (has('key')) { removeItem('key'); S.chestOpen = true; render(); reveal('note'); say('Click! The tiny key fits. There is a note inside…'); }
+      else say('A little wooden chest. Locked — it has a tiny keyhole.');
+    } else if (!S.noteTaken) ACT.note();
+    else say('The chest is empty now.');
+  },
+  note() {
+    if (S.noteTaken) return;
+    S.noteTaken = true; addItem('note', el.note.firstChild); render();
+    setTimeout(() => openModal(noteBigArt(), 'You picked up the note. (It is in your bag — click it to read again.)'), 650);
+  },
+  clock() { openModal(clockArt(280), 'An old wall clock. It stopped a long time ago.'); },
+  shelf() { openModal(shelfArt(380), 'A wall shelf holding five books.'); },
+  poster() { openModal(posterArt(250), 'A poster of the night sky.'); },
+  window() { say('The window is painted shut. No way out here.'); },
+  lamp() { S.lamp = !S.lamp; render(); say(S.lamp ? 'Click — the lamp turns on… and lights up three symbols on the wall behind it!' : 'Click — the lamp turns off. The symbols fade away.', 4200); },
+  plant() { say('A happy little plant. Nothing hidden in the pot.'); },
+  drawer() {
+    if (!S.drawerOpen) openDials();
+    else if (!S.batteryTaken) ACT.battery();
+    else say('The drawer is empty now. Just dust bunnies.');
+  },
+  battery() {
+    if (S.batteryTaken) return;
+    S.batteryTaken = true; addItem('battery', el.battery.firstChild); render();
+    say('You picked up a battery.');
+  },
+  door() {
+    if (S.doorOpen) { win(); return; }
+    say('Locked tight. There is a keypad on the wall next to it.');
+  },
+  keypad() {
+    if (S.doorOpen) { win(); return; }
+    if (!S.powered) {
+      if (has('battery')) { removeItem('battery'); S.powered = true; render(); say('You pop the battery in. Beep! The keypad lights up.'); }
+      else say('The keypad screen is dark. Its battery slot is empty.');
+      return;
+    }
+    openKeypad();
+  },
+
+  /* ---------- room 2 ---------- */
+  switch() {
+    S.dark = !S.dark; if (S.dark) S.everDark = true; render();
+    say(S.dark ? 'Click. Lights out… glowing shapes and numbers appear on the walls!' : 'Click. The lights are back on.', 4200);
+  },
+  painting() { S.sawPainting = true; openModal(paintingArt(380), 'A painting of four shapes, read left to right.'); },
+  safe() {
+    if (!S.safeOpen) openCodePad({ len:4, code:SAFE_CODE, cap:'A heavy safe with a 4-digit keypad.', onOk() {
+      S.safeOpen = true; render(); reveal('screw'); say('The safe swings open. There is a screwdriver inside!');
+    }});
+    else if (!S.sdTaken) ACT.screwdriver();
+    else say('The safe is empty now.');
+  },
+  screwdriver() {
+    if (S.sdTaken) return;
+    S.sdTaken = true; addItem('screwdriver', el.screw.firstChild); render(); say('You picked up a screwdriver.');
+  },
+  vent() {
+    if (S.ventOpen) { if (!S.key2Taken) ACT.key2(); else say('Just dust bunnies in the vent.'); return; }
+    if (has('screwdriver')) {
+      removeItem('screwdriver'); S.ventOpen = true; render(); el.key2.classList.add('pop');
+      say('You unscrew all four screws… a small key drops out of the vent!', 4000);
+    } else say('A vent cover, held on by four little screws.');
+  },
+  key2() {
+    if (S.key2Taken) return;
+    S.key2Taken = true; addItem('key2', el.key2.firstChild); render(); say('You picked up a small key.');
+  },
+  desk() {
+    if (!S.deskOpen) {
+      if (has('key2')) { removeItem('key2'); S.deskOpen = true; render(); reveal('note2'); say('The small key fits the desk drawer. There is a note inside…'); }
+      else say('The desk drawer is locked. It has a tiny keyhole.');
+    } else if (!S.note2Taken) ACT.note2();
+    else say('The drawer is empty now.');
+  },
+  note2() {
+    if (S.note2Taken) return;
+    S.note2Taken = true; addItem('note2', el.note2.firstChild); render();
+    setTimeout(() => openModal(note2BigArt(), 'You picked up the note. (Click it in your bag to read again.)'), 650);
+  },
+  books() { openModal(booksArt(440), 'A bookshelf. Every book has a letter on its spine.'); },
+  lock2() {
+    if (S.door2Open) { win(); return; }
+    openCodePad({ len:4, code:DOOR_WORD, letters:true, cap:'The door has a 4-letter lock.', onOk() {
+      S.door2Open = true; render(); say('The lock clicks and the door swings open!'); setTimeout(win, 1300);
+    }});
+  },
+  door2() { if (S.door2Open) win(); else say('Locked. There is a letter lock on the wall next to it.'); },
+  window2() { say('It is night outside. The window will not budge.'); },
+  coat() { say('An old coat. The pockets hold only lint… and a bus ticket from 1987.'); },
+  globe() { say('You give the globe a spin. Wheee! Nothing hidden here.'); },
+  cactus() { say('Ouch! Best not to touch the cactus.'); },
+  deskLamp() { say('A little desk lamp. Its bulb is burned out.'); },
+  rug2() { say('You peek under the rug. Nothing this time!'); },
+  bench1() { say('A little wooden bench. The chest sits on top of it.'); },
+  book(t) {
+    const i = +t.dataset.book; S.booksOut[i] = !S.booksOut[i]; render();
+    say(S.booksOut[i] ? 'You slide a book out… nothing hidden behind it.' : 'You push the book back onto the shelf.');
+  },
+  couch() { say('A comfy couch. You check between the cushions… just crumbs.'); },
+  tv() { say('The TV is unplugged. Nothing good on anyway.'); },
+  tvstand() { say('The TV stand cupboards hold old DVDs. No clues here.'); },
+  sideboard() { say('The sideboard cupboards hold old board games. No clues here.'); },
+  studytable() { say('A study table covered in notes. They are just shopping lists and doodles, no clues.'); },
+  chair() { say('A simple wooden chair, pulled up to the study table.'); },
+
+  /* ---------- room 3 ---------- */
+  board() { S.sawBoard = true; openModal(boardArt(420), 'Chalk equations. Each shape stands for a number.'); },
+  toolbox() {
+    if (!S.toolboxOpen) openCodePad({ len:3, code:TOOLBOX_CODE, cap:'The toolbox lock has three shape wheels.',
+      labels:['tri', 'circ', 'sq'].map(n => G(shp(n, 16, 16, 10), '0 0 32 32', 34, 34)),
+      onOk() { S.toolboxOpen = true; render(); reveal('crank'); say('The toolbox pops open. A crank handle!'); } });
+    else if (!S.crankTaken) ACT.crank();
+    else say('Only rusty nails left in the toolbox.');
+  },
+  crank() {
+    if (S.crankTaken) return;
+    S.crankTaken = true; addItem('crank', el.crank.firstChild); render(); say('You picked up a crank handle.');
+  },
+  gramo() {
+    if (!S.gramoPlaying) {
+      if (has('crank')) {
+        removeItem('crank'); S.gramoPlaying = true; render();
+        say('You wind the crank… the gramophone plays a little 4-note tune!', 3600);
+        setTimeout(() => openModal(sheetArt(), 'The record sleeve shows the tune.'), 900);
+      } else say('An old gramophone. Its crank handle is missing.');
+    } else openModal(sheetArt(), 'The record sleeve shows the tune.');
+  },
+  xylo() {
+    if (S.xyloSolved) { if (!S.fuseTaken) ACT.fuse(); else say('You play a happy little tune. Ding!'); return; }
+    if (!S.gramoPlaying) { say('A xylophone with a note letter on every bar. You don’t know what tune to play… yet.', 4000); return; }
+    openXylo();
+  },
+  fuse() {
+    if (S.fuseTaken) return;
+    S.fuseTaken = true; addItem('fuse', el.fuse.firstChild); render(); say('You picked up a fuse.');
+  },
+  fusebox() {
+    if (S.powered3) { say('The fuse box hums quietly.'); return; }
+    if (has('fuse')) {
+      removeItem('fuse'); S.powered3 = true; render();
+      say('You push the fuse in. Bzzt! The projector flickers on and lights up the screen.', 4200);
+    } else say('A fuse box. One of the three fuse slots is empty.');
+  },
+  projector() { say(S.powered3 ? 'The projector whirs, shining a picture onto the screen.' : 'An old slide projector. No power.'); },
+  screen() {
+    if (!S.powered3) { say('A blank pull-down screen.'); return; }
+    if (has('mirror')) openModal(G(`<rect x="8" y="4" width="154" height="122" stroke-width="2.5"/>${projectionInner(false)}`, '0 0 170 130', 300, 230),
+      'You hold up the mirror. Now the picture reads the right way round!');
+    else openModal(G(`<rect x="8" y="4" width="154" height="122" stroke-width="2.5"/>${projectionInner(true)}`, '0 0 170 130', 300, 230),
+      'Hmm… the picture looks backwards.');
+  },
+  tdrawer() {
+    if (!S.xyloSolved) say('A little drawer under the table. It won’t budge.');
+    else if (!S.fuseTaken) ACT.fuse();
+    else say('The table drawer is empty now.');
+  },
+  mirror() {
+    if (S.mirrorTaken) return;
+    S.mirrorTaken = true; addItem('mirror', el.mirror.firstChild); render(); say('You picked up a hand mirror.');
+  },
+  cuckoo() {
+    if (S.clockSet) { if (!S.key3Taken) ACT.key3(); else say('Cuckoo! The bird seems very proud of itself.'); return; }
+    openClock();
+  },
+  key3() {
+    if (S.key3Taken) return;
+    S.key3Taken = true; addItem('key3', el.key3.firstChild); render(); say('You picked up the door key!');
+  },
+  door3() {
+    if (S.door3Open) { win(); return; }
+    if (has('key3')) { removeItem('key3'); S.door3Open = true; render(); say('The key turns. The final door swings open!'); setTimeout(win, 1300); }
+    else say('The final door. It has a sturdy keyhole.');
+  },
+  roundwin() { say('A round attic window. The moon is out. It is far too small to climb through.'); },
+  telescope() { say('You peek through the telescope… lots of stars, but no clues.'); },
+  birdcage() { say('An empty birdcage on the dresser. Its little door is wide open.'); },
+  bench() { say('A sturdy old workbench, covered in scratches and sawdust.'); },
+  cabinet() { say('The cabinet holds old paint cans and a broken umbrella.'); },
+  ctable() { say('A low wooden table. Wobbly, but it holds up the xylophone.'); },
+  dresser() {
+    if (!S.dresserOpen) { S.dresserOpen = true; render(); reveal('mirror'); say('You slide open the top drawer… there is a hand mirror inside!'); }
+    else if (!S.mirrorTaken) ACT.mirror();
+    else say('Only old socks left in the dresser.');
+  },
+  boxes() { say('Dusty cardboard boxes labelled “XMAS DECORATIONS”.'); },
+};
+
+/* xylophone */
+let xyloIn = [];
+function openXylo() {
+  xyloIn = [];
+  openModal(`<div>${xyloArt(false, 420, true)}<div class="xylo-dots" id="xyDots">${'<i></i>'.repeat(MELODY.length)}</div></div>`,
+    'Tap the bars to play a tune. Each bar is labelled with its note.');
+}
+function hitBar(i) {
+  const dots = $('#xyDots'); if (!dots || dots.classList.contains('done')) return;
+  const bar = document.querySelector(`[data-bar="${i}"] rect`);
+  bar.setAttribute('fill', '#111'); setTimeout(() => bar.setAttribute('fill', '#fff'), 180);
+  if (i === MELODY[xyloIn.length]) {
+    xyloIn.push(i);
+    [...dots.children].forEach((d, k) => d.classList.toggle('on', k < xyloIn.length));
+    if (xyloIn.length === MELODY.length) {
+      dots.classList.add('done'); $('#mCap').textContent = 'That’s the tune! Something clicks under the table.';
+      setTimeout(() => { closeModal(); S.xyloSolved = true; render(); reveal('fuse'); say('The coffee table drawer slides open. There is a fuse inside!'); }, 900);
+    }
+  } else {
+    xyloIn = [];
+    dots.classList.remove('bad'); void dots.offsetWidth; dots.classList.add('bad');
+    [...dots.children].forEach(d => d.classList.remove('on'));
+    $('#mCap').textContent = 'Hmm, that doesn’t sound right. Start again.';
+  }
+}
+
+/* cuckoo clock */
+function openClock() {
+  openModal(`<div id="clockWrap"></div>
+    <div class="clock-btns">
+      <div><button data-clock="h-">−</button>Hour<button data-clock="h+">+</button></div>
+      <div><button data-clock="m-">−</button>Minute<button data-clock="m+">+</button></div>
+    </div>`, 'The cuckoo clock has stopped. You can turn its hands.');
+  drawClock();
+}
+function drawClock() {
+  const w = $('#clockWrap'); if (w) w.innerHTML = G(clockFace(100, 100, 88, S.clockH, S.clockM, 1.6), '0 0 200 200', 240, 240);
+}
+function turnClock(k) {
+  if (S.clockSet) return;
+  if (k === 'h+') S.clockH = S.clockH % 12 + 1;
+  if (k === 'h-') S.clockH = (S.clockH + 10) % 12 + 1;
+  if (k === 'm+') S.clockM = (S.clockM + 5) % 60;
+  if (k === 'm-') S.clockM = (S.clockM + 55) % 60;
+  drawClock(); render();
+  if (S.clockH === CLOCK_ANSWER[0] && S.clockM === CLOCK_ANSWER[1]) {
+    S.clockSet = true; $('#mCap').textContent = 'CUCKOO! CUCKOO!';
+    setTimeout(() => { closeModal(); render(); el.key3.classList.add('pop'); say('Cuckoo! A little bird pops out and drops a key onto the workbench!', 4200); }, 900);
+  }
+}
+
+/* drawer symbol lock */
+let dials = [0, 0, 0];
+function openDials() {
+  dials = [0, 0, 0];
+  openModal(`<div>
+      <div class="dials" id="dials">${dials.map((d, i) => `<div class="dial"><button data-dial="${i}">${sym(SYMS[d], 54)}</button><small>tap to turn</small></div>`).join('')}</div>
+    </div>`, 'The drawer has a lock with three symbol dials.');
+}
+function turnDial(i) {
+  const box = $('#dials'); if (!box || box.classList.contains('good')) return;
+  dials[i] = (dials[i] + 1) % SYMS.length;
+  box.querySelector(`[data-dial="${i}"]`).innerHTML = sym(SYMS[dials[i]], 54);
+  if (dials.every((d, k) => SYMS[d] === DRAWER_CODE[k])) {
+    box.classList.add('good'); $('#mCap').textContent = 'Click! The drawer slides open.';
+    setTimeout(() => {
+      closeModal(); S.drawerOpen = true; render(); reveal('battery');
+      say('The drawer is open — there is a battery inside!');
+    }, 800);
+  }
+}
+
+/* keypad / letter lock (shared) */
+let pad = null, entry = '';
+function openCodePad(cfg) {
+  pad = cfg; entry = '';
+  const keys = cfg.letters ? [...'AELMNOPRSTWY', 'CLR', 'OK'] : ['1','2','3','4','5','6','7','8','9','CLR','0','OK'];
+  openModal(`<div>
+      ${cfg.labels ? `<div class="kp-labels">${cfg.labels.map(l => `<span>${l}</span>`).join('')}</div>` : ''}
+      <div class="kp-screen" id="kpScreen">${'<span></span>'.repeat(cfg.len)}</div>
+      <div class="kp-grid ${cfg.letters ? 'letters' : ''}">${keys.map(k =>
+        `<button data-k="${k}" class="${k === 'OK' ? 'dark' : ''}">${k === 'CLR' ? '⌫' : k}</button>`).join('')}</div>
+    </div>`, cfg.cap);
+}
+function openKeypad() {
+  openCodePad({ len:3, code:'354', cap:'Enter the 3-digit code.', onOk() {
+    S.doorOpen = true; render(); say('The door swings open. Fresh air!'); setTimeout(win, 1300);
+  }});
+}
+function kpPress(k) {
+  const scr = $('#kpScreen'); if (!scr || !pad || scr.classList.contains('good')) return;
+  if (k === 'CLR') entry = '';
+  else if (k === 'OK') { check(); return; }
+  else if (entry.length < pad.len) entry += k;
+  [...scr.children].forEach((s, i) => s.textContent = entry[i] || '');
+  if (entry.length === pad.len) setTimeout(check, 220);
+}
+function check() {
+  const scr = $('#kpScreen'); if (!scr || !pad || scr.classList.contains('good')) return;
+  if (entry === pad.code) {
+    scr.classList.add('good'); $('#mCap').textContent = 'Click! It opens.';
+    const done = pad.onOk;
+    setTimeout(() => { closeModal(); done(); }, 700);
+  } else {
+    scr.classList.remove('bad'); void scr.offsetWidth; scr.classList.add('bad');
+    $('#mCap').textContent = entry.length < pad.len
+      ? `It needs ${pad.len} ${pad.letters ? 'letters' : 'digits'}.` : 'Bzzt. Not quite — try again.';
+    entry = ''; setTimeout(() => [...scr.children].forEach(s => s.textContent = ''), 380);
+  }
+}
+
+/* hint */
+function hint() {
+  let h;
+  if (S.level === 3) {
+    if (!S.toolboxOpen) h = S.sawBoard
+      ? 'Solve the chalkboard: ▲ + ▲ = 8, so ▲ = 4. Then find ● and ■. The toolbox lock reads ▲ ● ■.'
+      : 'Start with the chalkboard on the wall.';
+    else if (!S.crankTaken) h = 'Take the crank handle from the toolbox.';
+    else if (!S.gramoPlaying) h = 'Something old-fashioned in here needs a crank to play.';
+    else if (!S.xyloSolved) h = 'Play the record’s tune on the xylophone. The letter under each note matches a bar.';
+    else if (!S.fuseTaken) h = 'Take the fuse from the coffee table drawer.';
+    else if (!S.powered3) h = 'The fuse box by the door has an empty slot.';
+    else if (!S.mirrorTaken) h = 'The picture on the screen is backwards. Check the dresser drawers for something to help.';
+    else if (!S.clockSet) h = 'With the mirror, the screen shows the real time. Set the cuckoo clock to it.';
+    else if (!S.key3Taken) h = 'Pick up the key the cuckoo dropped.';
+    else h = 'Use the key on the door!';
+    say('Hint: ' + h, 6000); return;
+  }
+  if (S.level === 2) {
+    if (!S.everDark) h = 'It is very bright in here. Some things only show up in the dark…';
+    else if (!S.safeOpen) h = S.sawPainting
+      ? 'Each glowing shape has a number. Put the numbers in the painting’s shape order for the safe.'
+      : 'Look closely at the painting. Its shapes match the glowing marks.';
+    else if (!S.sdTaken) h = 'Grab the screwdriver from the safe.';
+    else if (!S.ventOpen) h = 'Something on the wall is held on by screws.';
+    else if (!S.key2Taken) h = 'Pick up the small key that fell out of the vent.';
+    else if (!S.deskOpen) h = 'The desk drawer has a tiny keyhole.';
+    else if (!S.note2Taken) h = 'Take the note from the desk drawer.';
+    else h = 'Look at the bookshelf: read only the tall books, left to right. Try that word on the door’s letter lock.';
+    say('Hint: ' + h, 5600); return;
+  }
+  if (!S.rug) h = 'Rugs are great for hiding small things.';
+  else if (!S.keyTaken) h = 'Pick up the shiny key by the rug.';
+  else if (!S.chestOpen) h = 'The little chest has a keyhole…';
+  else if (!S.noteTaken) h = 'Click the note in the open chest to pick it up.';
+  else if (!S.powered && !has('battery')) {
+    if (!S.lamp) h = 'The keypad has no power. Try switching something on in the room.';
+    else if (!S.drawerOpen) h = 'The lamp lit up 3 symbols on the wall. Try them on the cabinet drawer lock.';
+    else h = 'Pick up the battery from the drawer.';
+  }
+  else if (!S.powered) h = 'Click the keypad to put the battery in.';
+  else h = 'The note’s 3 pictures match 3 things: read the clock, count the books, count the stars. Then use the keypad.';
+  say('Hint: ' + h, 5200);
+}
+
+/* win */
+const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+const LEVEL_NAME = { 1:'EASY', 2:'MEDIUM', 3:'HARD' };
+function win() {
+  if (!$('#win').classList.contains('hidden')) return;
+  if (![null, S.doorOpen, S.door2Open, S.door3Open][S.level]) return;
+  S.running = false;
+  const t = Date.now() - S.start;
+  $('#winArt').innerHTML = `<div style="display:flex;align-items:flex-end;justify-content:center;gap:14px">
+      ${doorArt(true).replace('width="110" height="232"', 'width="72" height="152"')}</div>`;
+  $('#winTitle').textContent = LEVEL_NAME[S.level] + ' CLEARED!';
+  const stats = `Time: ${fmt(t)} · ${S.clicks} clicks`;
+  if (S.level < 3) {
+    const next = S.level + 1;
+    $('#winStats').innerHTML = `${stats}<br>${next === 2 ? 'Ready for something a little trickier?' : 'Think you can handle the final room?'}`;
+    $('#againBtn').textContent = `Try ${LEVEL_NAME[next][0] + LEVEL_NAME[next].slice(1).toLowerCase()} →`;
+    $('#againBtn').onclick = () => startLevel(next);
+  } else {
+    $('#winStats').innerHTML = `${stats}<br>You escaped the final room. Well done!`;
+    $('#againBtn').textContent = 'Play again';
+    $('#againBtn').onclick = () => startLevel(3);
+  }
+  $('#win').classList.remove('hidden');
+}
+function setLevelClass(n) {
+  document.body.classList.remove('L1', 'L2', 'L3');
+  document.body.classList.add('L' + n);
+}
+const LEVEL_INTRO = {
+  1: 'You wake up in a small room. The door is locked…',
+  2: 'The Study. This one is a little trickier…',
+  3: 'The Attic, the final room. Look closely at everything…',
+};
+function startLevel(n) {
+  resetGame();
+  S.level = n; setLevelClass(n);
+  $('#intro').classList.add('hidden');
+  $('#roomLabel').textContent = LEVEL_NAME[n];
+  resetView(); render();
+  S.start = Date.now(); S.running = true;
+  setTimeout(() => say(LEVEL_INTRO[n], 4200), 300);
+}
+
+/* ============================================================
+   Input: clicks + drag-to-rotate
+   ============================================================ */
+let zoom = 1, panX = 0, panY = 0, baseScale = 1;
+const ZMIN = 0.6, ZMAX = 2.6;
+const stage = $('#stage');
+
+function applyZoom() {
+  const sc = baseScale * zoom;
+  const limX = 500 * sc * 0.9, limY = 410 * sc * 0.9;
+  panX = Math.max(-limX, Math.min(limX, panX));
+  panY = Math.max(-limY, Math.min(limY, panY));
+  const f = $('#fit');
+  f.style.zoom = sc;   /* CSS zoom re-draws the vector art at full sharpness */
+  f.style.transform = `translate(calc(-50% + ${panX / sc}px), calc(-50% + ${panY / sc}px))`;
+  $('#zLevel').textContent = Math.round(zoom * 100) + '%';
+}
+/* zoom so the point (px, py) on screen stays under the cursor/fingers */
+function zoomAt(newZoom, px = innerWidth / 2, py = innerHeight / 2) {
+  newZoom = Math.max(ZMIN, Math.min(ZMAX, newZoom));
+  const cx = innerWidth / 2 + panX, cy = innerHeight / 2 + panY;
+  const k = 1 - newZoom / zoom;
+  panX += (px - cx) * k; panY += (py - cy) * k;
+  zoom = newZoom; applyZoom();
+}
+function resetView() { zoom = 1; panX = panY = 0; rz = 45; applyZoom(); applyView(); }
+
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoomAt(zoom * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+}, { passive:false });
+
+const pts = new Map();
+let down = null, pinch = null, dragged = false;
+stage.addEventListener('contextmenu', e => e.preventDefault());
+stage.addEventListener('pointerdown', e => {
+  pts.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  if (pts.size === 2) {
+    const [a, b] = [...pts.values()];
+    pinch = { d:Math.hypot(a.x - b.x, a.y - b.y), z:zoom, mx:(a.x + b.x) / 2, my:(a.y + b.y) / 2 };
+    down = null; dragged = true;
+  } else if (pts.size === 1) {
+    down = { x:e.clientX, y:e.clientY, rz, px:panX, py:panY, pan:e.shiftKey || e.button === 1 || e.button === 2 };
+    dragged = false;
+  }
+});
+window.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return;
+  pts.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  if (pinch && pts.size >= 2) {
+    const [a, b] = [...pts.values()];
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    panX += mx - pinch.mx; panY += my - pinch.my; pinch.mx = mx; pinch.my = my;
+    zoomAt(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, mx, my);
+    return;
+  }
+  if (!down) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  if (!dragged && Math.hypot(dx, dy) > 6) { dragged = true; stage.classList.add('dragging'); }
+  if (!dragged) return;
+  if (down.pan) { panX = down.px + dx; panY = down.py + dy; applyZoom(); }
+  else { rz = Math.max(28, Math.min(62, down.rz - dx * 0.12)); applyView(); }
+});
+function endPointer(e) {
+  pts.delete(e.pointerId);
+  if (pts.size < 2) pinch = null;
+  if (pts.size === 0) { down = null; stage.classList.remove('dragging'); setTimeout(() => dragged = false, 0); }
+}
+window.addEventListener('pointerup', endPointer);
+window.addEventListener('pointercancel', endPointer);
+document.addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); } }, true);
+$('#zIn').onclick = () => zoomAt(zoom * 1.25);
+$('#zOut').onclick = () => zoomAt(zoom / 1.25);
+$('#zReset').onclick = resetView;
+
+document.addEventListener('click', e => {
+  const xb = e.target.closest('[data-bar]');
+  if (xb) { hitBar(+xb.dataset.bar); return; }
+  const ck = e.target.closest('[data-clock]');
+  if (ck) { turnClock(ck.dataset.clock); return; }
+  const dl = e.target.closest('[data-dial]');
+  if (dl) { turnDial(+dl.dataset.dial); return; }
+  const k = e.target.closest('[data-k]');
+  if (k) { kpPress(k.dataset.k); return; }
+  const t = e.target.closest('[data-act]');
+  if (t && S.running && $('#modal').classList.contains('hidden')) { S.clicks++; ACT[t.dataset.act](t); return; }
+  const slot = e.target.closest('.slot');
+  if (slot && slot.dataset.item) {
+    const it = slot.dataset.item;
+    if (it === 'note') openModal(noteBigArt(), 'The note from the chest.');
+    else say(ITEM_TEXT[it]);
+  }
+});
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') { rz = Math.min(62, rz + 3); applyView(); }
+  if (e.key === 'ArrowRight') { rz = Math.max(28, rz - 3); applyView(); }
+  if (e.key === 'Escape') closeModal();
+  if ($('#modal').classList.contains('hidden')) {
+    if (e.key === '+' || e.key === '=') zoomAt(zoom * 1.25);
+    if (e.key === '-' || e.key === '_') zoomAt(zoom / 1.25);
+    if (e.key === '0') resetView();
+  }
+  if (!$('#modal').classList.contains('hidden') && $('#kpScreen')) {
+    const key = e.key.toUpperCase();
+    if (pad && !pad.letters && /^[0-9]$/.test(key)) kpPress(key);
+    if (pad && pad.letters && /^[A-Z]$/.test(key)) kpPress(key);
+    if (e.key === 'Backspace') kpPress('CLR');
+    if (e.key === 'Enter') kpPress('OK');
+  }
+});
+$('#closeModal').onclick = closeModal;
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+$('#hintBtn').onclick = () => { if (S.running) hint(); };
+/* reset everything in place (no page reload, so it also works inside previews) */
+function resetGame() {
+  Object.assign(S, JSON.parse(JSON.stringify(S0)));
+  pad = null; entry = '';
+  document.body.classList.remove('isdark'); setLevelClass(1);
+  $('#modal').classList.add('hidden');
+  $('#win').classList.add('hidden');
+  $('#toast').classList.remove('show');
+  $('#time').textContent = '00:00';
+  Object.values(el).forEach(d => { d.classList.remove('pop'); d.style.visibility = ''; });
+  resetView(); render();
+}
+function goHome() { resetGame(); $('#intro').classList.remove('hidden'); }
+$('#lvEasy').onclick = () => startLevel(1);
+$('#lvMed').onclick = () => startLevel(2);
+$('#lvHard').onclick = () => startLevel(3);
+$('#resetBtn').onclick = () => startLevel(S.level);
+$('#homeBtn').onclick = goHome;
+$('#winHome').onclick = goHome;
+$('#artEasy').innerHTML = chestArt(false).replace('width="120" height="100"', 'width="110" height="92"');
+$('#artMed').innerHTML = safeArt(false).replace('width="112" height="102"', 'width="104" height="95"');
+$('#artHard').innerHTML = G(`<path d="M28 46 V32 Q28 12 46 12 Q64 12 64 32 V46" fill="none" stroke-width="6"/>
+  <rect x="16" y="44" width="60" height="48" rx="9"/>${T(46, 80, 0, '?', 34)}`, '0 0 92 96', 86, 90);
+
+
+setInterval(() => { if (S.running) $('#time').textContent = fmt(Date.now() - S.start); }, 250);
+
+/* fit to window */
+function fit() {
+  baseScale = Math.min(innerWidth / 1000, innerHeight / 820);
+  applyZoom();
+}
+addEventListener('resize', fit);
+fit(); render(); applyView();
+</script>
+</body>
+</html>
